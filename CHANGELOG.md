@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Advisory `double_scan` detector (#5): flags functions that fully
+  regex-scan the same text at multiple sites (count passes + sample
+  rescans). Detection only — fusion wins are site-specific (+37%
+  measured on one hot site, -76% on another), so it advises measuring
+  first and never auto-rewrites.
+- Seeded-regression benchmark deflake: rank seed uses Python-level loops
+  on both sides so the O(n²) worsening survives curve fitting on fast
+  machines.
+
 ## 0.2.0 — 2026-12-16
 
 First tagged release. Three council-reviewed change sets since 0.1.0:
@@ -31,6 +42,8 @@ First tagged release. Three council-reviewed change sets since 0.1.0:
   wider than the keep margin).
 - `pr_gate.py`: same static tier0 tier on both sides of an unmeasurable
   base row is pre-existing debt, not newly introduced.
+- Seeded-regression benchmark (#4): planted regressions (rank
+  worsening, new tier0, hotspot drift, identical-code control) run
+  through the real pipeline in CI — recall measured, not assumed.
 
-Known issues: 3 pre-existing test failures under Python 3.14
-(bytecode-audit disassembler drift x2, GIL probe x1); suite green on 3.12 CI.
+Known issues: none. Suite green on 3.12 CI and 3.14.

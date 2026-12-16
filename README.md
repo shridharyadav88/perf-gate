@@ -28,13 +28,22 @@ and this tool will never claim otherwise.
 - **Self-eval controls** — a versioned +/- control set
   (`tests/controls/cases.json`) replayed in CI on releases and gate or
   profiler-dependency changes, so the gate's own verdicts stay honest.
-- **Learned advisory detector** — `dynamic_regex_in_loop` static hint
-  (pattern built from a loop variable); advisory only, never blocks,
-  with a declared precision bar and removal trigger.
+  The suite also plants seeded regressions (complexity-rank worsening,
+  a new tier0 pattern, an ~8x hotspot drift, and an identical-code
+  control) through the real profile → classify → compare pipeline and
+  asserts each is caught — recall is measured, not assumed.
+- **Learned advisory detectors** — static hints learned from measured
+  incidents, each with a precision corpus and a removal trigger:
+  `dynamic_regex_in_loop` (pattern built from a loop variable) and
+  `double_scan` (the same text fully regex-scanned at multiple sites in
+  one function — fuse only after measuring, fusion can also lose).
+  Advisory only, never blocks, never auto-rewrites.
 - Deterministic lanes are stdlib only, zero tokens; the small-model input
   synthesis fallback is opt-in (`--llm-harness`)
 
 Current release: **0.2.0** — see [CHANGELOG.md](CHANGELOG.md).
+(`main` additionally carries the `double_scan` detector, PR #5, slated
+for the next release.)
 
 - **Empirical Big-O curve fitting** via `big-O`
 - **Line-by-line operation profiling** via `line_profiler`
@@ -48,9 +57,10 @@ Current release: **0.2.0** — see [CHANGELOG.md](CHANGELOG.md).
   accumulator/invariant hoists, PERF401/402/403, str-join/sum/set, consumer
   debracketing, sorted-minmax, literal membership, list-cast drops, lazy
   logging, dict-keys iteration, async sleep, enumerate, re.search,
-  try/except hoisting) applied by `apply_and_verify.py`, kept only if a
-  `perf_counter` min-of-5 re-measure clears the 10% margin, else pre-apply
-  bytes restored
+  try/except hoisting) applied by `apply_and_verify.py`, kept only if an
+  ABAB-interleaved bench re-measure clears the 10% margin and the
+  absolute floor, with byte-identical equivalence output; else
+  pre-apply bytes restored
 - **Quality-gated optimization loop** — refactor → test → re-profile with
   `regression_gate.py` for CI
 
