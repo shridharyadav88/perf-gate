@@ -58,6 +58,21 @@ class TestPreambleFormat:
         lines = prov.format_preamble({"tool_version": "a\nb"})
         assert all("\n" not in line for line in lines)
 
+    def test_extra_scope_keys_emitted_after_standard(self):
+        proven = {
+            "tool_version": "0.1.0", "schema_version": "1", "python": "3.12.1",
+            "tier": "baseline", "commit": "abc1234",
+            "created_utc": "2026-01-01T00:00:00+00:00",
+            "target_type": "repo", "max_targets": "0",
+            "targets_resolved": "181", "targets_measured": "181",
+        }
+        text = "\n".join(prov.format_preamble(proven)) + "\nheader\n"
+        back, _ = prov.split_preamble(text)
+        assert back == proven
+        lines = text.splitlines()
+        assert lines[6].startswith("# max_targets=")
+        assert lines[7].startswith("# target_type=")
+
 
 class TestAssertSchema:
     def test_current_schema_passes(self):

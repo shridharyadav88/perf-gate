@@ -33,11 +33,13 @@ def _row(**overrides):
     return row
 
 
-def _write(tmp_path, name, rows):
+def _write(tmp_path, name, rows, meta=None):
     import csv
     path = tmp_path / name
     with open(path, "w", newline="", encoding="utf-8") as f:
         f.write("# tool_version=0.1.0\n# schema_version=1\n")
+        for k, v in (meta or {}).items():
+            f.write(f"# {k}={v}\n")
         writer = csv.DictWriter(f, fieldnames=COLS)
         writer.writeheader()
         writer.writerows(rows)
@@ -48,7 +50,7 @@ class TestCompare:
     def test_identical_passes(self):
         result = gate_mod.compare([_row()], [_row()])
         assert result == {"failures": [], "advisories": [],
-                          "improvements": []}
+                          "improvements": [], "unknowns": []}
 
     def test_rank_increase_fails(self):
         result = gate_mod.compare([_row()], [_row(complexity_rank="5")])
@@ -72,9 +74,40 @@ class TestCompare:
         assert any("newly tier0_str_join" in f or
                    "entered tier0_str_join" in f for f in result["failures"])
 
-    def test_resolved_row_is_improvement(self):
+    def test_missing_current_row_is_unknown_not_improvement(self):
+        # Step-0 fix (UX-R02): a baseline row absent from current must
+        # never read as resolved/improved -- deletion, a scope/cap change,
+        # and a truncated scan are indistinguishable in the CSVs.
         result = gate_mod.compare([_row(), _row(function="g")], [_row()])
-        assert result["improvements"] == ["a.py :: g no longer reported"]
+        assert result["improvements"] == []
+        assert result["failures"] == []
+        assert len(result["unknowns"]) == 1
+        assert "a.py :: g missing from current run" in result["unknowns"][0]
+
+    def test_unmeasured_current_row_is_unknown(self):
+        bad = _row(complexity_rank="-1",
+                   big_o_error="synthetic call failed",
+                   line_profile_error="missing arg")
+        result = gate_mod.compare([_row()], [bad])
+        assert result["failures"] == []
+        assert result["improvements"] == []
+        assert len(result["unknowns"]) == 1
+        assert "unmeasured in current run" in result["unknowns"][0]
+
+    def test_unmeasured_baseline_row_is_unknown(self):
+        bad = _row(complexity_rank="-1",
+                   big_o_error="synthetic call failed",
+                   line_profile_error="missing arg")
+        result = gate_mod.compare([bad], [_row(complexity_rank="6")])
+        assert result["failures"] == []
+        assert len(result["unknowns"]) == 1
+        assert "unmeasured in baseline run" in result["unknowns"][0]
+
+    def test_unranked_current_row_is_unknown(self):
+        result = gate_mod.compare([_row()], [_row(complexity_rank="")])
+        assert result["failures"] == []
+        assert len(result["unknowns"]) == 1
+        assert "rank unmeasured in current run" in result["unknowns"][0]
 
     def test_time_drift_is_advisory_by_default(self):
         result = gate_mod.compare(
@@ -111,6 +144,41 @@ class TestCli:
                            "--strict-time"])
         assert exc.value.code == 1
         assert "FAIL" in capsys.readouterr().out
+
+    def test_missing_row_prints_unknown_and_passes(self, tmp_path, capsys):
+        base = _write(tmp_path, "base.csv", [_row(), _row(function="g")])
+        cur = _write(tmp_path, "cur.csv", [_row()])
+        gate_mod.main(["--baseline", base, "--current", cur])
+        out = capsys.readouterr().out
+        assert "UNKNOWN:" in out
+        assert "missing from current run" in out
+        assert "No blocking regressions." in out
+
+    def test_scope_mismatch_exits_two(self, tmp_path, capsys):
+        base = _write(tmp_path, "base.csv", [_row()],
+                      meta={"target_type": "repo", "max_targets": "30"})
+        cur = _write(tmp_path, "cur.csv", [_row()],
+                     meta={"target_type": "repo", "max_targets": "0"})
+        with pytest.raises(SystemExit) as exc:
+            gate_mod.main(["--baseline", base, "--current", cur])
+        assert exc.value.code == 2
+        assert "scope mismatch" in capsys.readouterr().err
+
+    def test_matching_scope_passes(self, tmp_path, capsys):
+        meta = {"target_type": "repo", "max_targets": "0"}
+        base = _write(tmp_path, "base.csv", [_row()], meta=meta)
+        cur = _write(tmp_path, "cur.csv", [_row()], meta=meta)
+        gate_mod.main(["--baseline", base, "--current", cur])
+        assert "No blocking regressions." in capsys.readouterr().out
+
+    def test_scope_mismatches_pure(self):
+        assert gate_mod.scope_mismatches(
+            {"target_type": "repo", "max_targets": "30"},
+            {"target_type": "repo", "max_targets": "0"}) == \
+            ["max_targets: '30' vs '0'"]
+        # Absent on one side = unknown scope, not a refusal (backcompat
+        # with artifacts stamped before scope metadata existed).
+        assert gate_mod.scope_mismatches({"target_type": "repo"}, {}) == []
 
     def test_missing_tier_column_exits_two(self, tmp_path):
         bad = tmp_path / "bad.csv"

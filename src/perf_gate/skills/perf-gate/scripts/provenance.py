@@ -79,9 +79,20 @@ def current_provenance(path: str | None = None) -> dict[str, str]:
 
 
 def format_preamble(provenance: dict[str, str]) -> list[str]:
-    """Render provenance as ``# key=value`` lines (no newlines in values)."""
+    """Render provenance as ``# key=value`` lines (no newlines in values).
+
+    Standard keys first, then any extra keys (e.g. scan-scope metadata
+    stamped by generate_baseline_csv) in sorted order. Extra keys are
+    additive: older readers ignore them, and consumers must treat an
+    absent extra key as unknown -- that is why they do not bump
+    SCHEMA_VERSION (row columns and semantics are unchanged).
+    """
+    standard = ("tool_version", "schema_version", "python", "tier",
+                "commit", "created_utc")
+    keys = list(standard) + sorted(
+        k for k in provenance if k not in standard)
     lines = []
-    for key in ("tool_version", "schema_version", "python", "tier", "commit", "created_utc"):
+    for key in keys:
         value = str(provenance.get(key, "unknown")).replace("\n", " ")
         lines.append(f"# {key}={value}")
     return lines

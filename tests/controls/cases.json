@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "replay_on": ["release", "gate_change", "profiler_dependency_change"],
+  "rebaseline": "Re-confirm every label on a representative workload whenever the runner changes: Python minor version, kernel, CPU class, or the big-O / line-profiler pins in pyproject.toml. A control whose label no longer reproduces is re-baselined explicitly (manifest version bump + rationale update), never silently edited to pass.",
+  "cases": [
+    {
+      "id": "NEG-NOISE-FLOOR",
+      "kind": "decision",
+      "expected": "reject",
+      "rationale": "20% relative win saving 2us absolute is measurement noise wearing a costume (the 2026-12-16 false keeps). decide_keep must reject below the absolute floor."
+    },
+    {
+      "id": "NEG-BELOW-MARGIN",
+      "kind": "decision",
+      "expected": "reject",
+      "rationale": "2% improvement is below the 10% keep margin; burden of proof is on the rewrite."
+    },
+    {
+      "id": "NEG-FASTER-BUT-WRONG",
+      "kind": "equivalence",
+      "expected": "reject",
+      "rationale": "Broken fixture changes output; the byte-identical equivalence oracle must catch it regardless of any speed claim."
+    },
+    {
+      "id": "NEG-SEEDED-REGRESSION",
+      "kind": "regression_gate",
+      "expected": "fail",
+      "rationale": "Seeded complexity rank 2->6 must be detected by the comparator; this is the positive detection proof trend audits rely on."
+    },
+    {
+      "id": "POS-REAL-KEEP",
+      "kind": "decision",
+      "expected": "keep",
+      "rationale": "30% relative and 3000us absolute with identical output is a genuine win (the strip_comments class of fix, bench-verified -23%)."
+    },
+    {
+      "id": "UNMEASURED-NOT-A-PASS",
+      "kind": "regression_gate",
+      "expected": "unknown",
+      "rationale": "Missing or unmeasured rows must surface as UNKNOWN -- a distinct outcome from both pass and genuine rejection, never silently counted either way."
+    },
+    {
+      "id": "COV-TALLY",
+      "kind": "coverage",
+      "expected": "tally",
+      "rationale": "Coverage summary counts measured vs unmeasured with failure reasons; a mostly-unmeasurable scan is a coverage failure, never silence."
+    }
+  ]
+}

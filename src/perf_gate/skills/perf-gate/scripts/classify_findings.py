@@ -220,6 +220,9 @@ def _static_hints(file_path: str) -> dict[str, list[str]]:
     for hint in plan.hints:
         if hint.kind == "nested_loop":
             short = f"nested loop at line {hint.lineno} (O(N*M) risk)"
+        elif hint.kind == "dynamic_regex_in_loop":
+            short = (f"dynamic regex in loop at line {hint.lineno} "
+                     f"(advisory, heat unverified)")
         else:
             short = f"cache {hint.symbol} to a local (line {hint.lineno})"
         result.setdefault(hint.func_name, []).append(short)
