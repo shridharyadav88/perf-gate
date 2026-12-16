@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import difflib
 import os
+import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import confirmation as confirmation_mod  # noqa: E402
@@ -157,6 +159,54 @@ def _describe(tier: str, subplan) -> str:
 
 _VERDICT_REPEATS = 5
 
+_BENCH_REPEATS = 5
+
+
+def _measure_bench_us(cmd: str, timeout: float | None) -> float:
+    """Min-of-repeats wall microseconds for one shell command (P1).
+
+    Runs *cmd* through the shell ``_BENCH_REPEATS`` times and returns the
+    minimum wall time. A nonzero exit on any repeat raises -- the workload
+    is not a valid equivalence/performance oracle in that state.
+    """
+    best: float | None = None
+    for _ in range(_BENCH_REPEATS):
+        start = time.perf_counter()
+        try:
+            proc = subprocess.run(cmd, shell=True, capture_output=True,
+                                  timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f"bench command timed out: {cmd[:120]}") from exc
+        except OSError as exc:
+            raise RuntimeError(f"bench command failed to start: {exc}") from exc
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"bench command exited {proc.returncode}: {cmd[:120]}")
+        elapsed_us = (time.perf_counter() - start) * 1e6
+        best = elapsed_us if best is None else min(best, elapsed_us)
+    assert best is not None
+    return best
+
+
+def _equiv_output(cmd: str, timeout: float | None) -> bytes:
+    """Stdout bytes of one shell command (P7 fixture/pin oracle).
+
+    Nonzero exit raises -- an oracle that errors proves nothing, so the
+    rewrite must not be kept on its evidence.
+    """
+    try:
+        proc = subprocess.run(cmd, shell=True, capture_output=True,
+                              timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"equivalence command timed out: {cmd[:120]}") from exc
+    except OSError as exc:
+        raise RuntimeError(f"equivalence command failed to start: {exc}") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"equivalence command exited {proc.returncode}: {cmd[:120]} -- "
+            f"{proc.stderr.decode(errors='replace')[:200]}")
+    return proc.stdout
+
 
 def _measure_total_us(file_path: str, func_name: str, timeout: float | None) -> float:
     """Verdict microseconds for one function; raises on any failure.
@@ -243,10 +293,18 @@ def _unified_diff(path: str, before: str, after: str) -> list[str]:
 def apply_and_verify(
     file_path: str, func_name: str, tiers: list[str],
     min_improvement: float, timeout: float | None, dry_run: bool = False,
-    show_diff: bool = False,
+    show_diff: bool = False, min_absolute_us: float = 0.0,
+    bench_cmd: str | None = None, equiv_cmd: str | None = None,
 ) -> list[str]:
     """Run the mechanic loop; return human-readable outcome lines."""
     lines = [f"{file_path} :: {func_name}"]
+    if min_absolute_us > 0:
+        lines.append(f"keep floor: relative >{min_improvement:.0%} AND "
+                     f"absolute >{min_absolute_us:.1f} us")
+    if bench_cmd:
+        lines.append(f"bench oracle: {bench_cmd[:120]} (decides the keep)")
+    if equiv_cmd:
+        lines.append(f"equivalence oracle: {equiv_cmd[:120]} (must be byte-identical)")
     any_fix = False
     for tier in tiers:
         plan = _analyze(tier, _read(file_path), file_path)
@@ -268,6 +326,16 @@ def apply_and_verify(
         except RuntimeError as exc:
             lines.append(f"[{tier}] ERROR: {exc} -- file untouched")
             return lines
+        try:
+            bench_before = _measure_bench_us(bench_cmd, timeout) if bench_cmd else None
+        except RuntimeError as exc:
+            lines.append(f"[{tier}] ERROR: {exc} -- file untouched")
+            return lines
+        try:
+            equiv_before = _equiv_output(equiv_cmd, timeout) if equiv_cmd else None
+        except RuntimeError as exc:
+            lines.append(f"[{tier}] ERROR: {exc} -- file untouched")
+            return lines
         pre_apply = _read(file_path)
         mismatches = _verify(tier, pre_apply, subplan)
         if mismatches:
@@ -286,16 +354,58 @@ def apply_and_verify(
             assert _read(file_path) == pre_apply
             lines.append(f"[{tier}] ERROR: {exc} -- restored pre-apply bytes")
             return lines
-        if confirmation_mod.decide_keep(before, after, min_improvement):
+        if equiv_cmd:
+            try:
+                equiv_after = _equiv_output(equiv_cmd, timeout)
+            except RuntimeError as exc:
+                _write(file_path, pre_apply)
+                assert _read(file_path) == pre_apply
+                lines.append(f"[{tier}] ERROR: {exc} -- restored pre-apply bytes")
+                return lines
+            if equiv_after != equiv_before:
+                _write(file_path, pre_apply)
+                assert _read(file_path) == pre_apply
+                assert equiv_before is not None
+                lines.append(f"[{tier}] REVERTED: equivalence oracle output changed "
+                             f"({len(equiv_before)} -> {len(equiv_after)} bytes; "
+                             f"pre-apply bytes restored)")
+                continue
+        if bench_cmd:
+            try:
+                bench_after = _measure_bench_us(bench_cmd, timeout)
+            except RuntimeError as exc:
+                _write(file_path, pre_apply)
+                assert _read(file_path) == pre_apply
+                lines.append(f"[{tier}] ERROR: {exc} -- restored pre-apply bytes")
+                return lines
+            assert bench_before is not None
+            keep = confirmation_mod.decide_keep(
+                bench_before, bench_after, min_improvement, min_absolute_us)
+            b_pct = ((bench_before - bench_after) / bench_before * 100
+                     if bench_before else 0.0)
+            detail = (f"bench {bench_before:.1f} -> {bench_after:.1f} us "
+                      f"(-{b_pct:.0f}%, -{bench_before - bench_after:.1f} us abs)")
+        else:
+            keep = confirmation_mod.decide_keep(
+                before, after, min_improvement, min_absolute_us)
+            detail = None
+        if keep:
             pct = (before - after) / before * 100 if before else 0.0
+            abs_us = before - after
             lines.append(f"[{tier}] KEPT: {desc} "
-                         f"({before:.1f} -> {after:.1f} us, -{pct:.0f}%)")
+                         f"({before:.1f} -> {after:.1f} us, -{pct:.0f}%, "
+                         f"-{abs_us:.1f} us abs)"
+                         + (f" [{detail}]" if detail else ""))
         else:
             _write(file_path, pre_apply)
             assert _read(file_path) == pre_apply
-            lines.append(f"[{tier}] REVERTED: {desc} "
-                         f"({before:.1f} -> {after:.1f} us, "
-                         "below margin; pre-apply bytes restored)")
+            if bench_cmd:
+                lines.append(f"[{tier}] REVERTED: {desc} [{detail}] "
+                             f"(below keep floor; pre-apply bytes restored)")
+            else:
+                lines.append(f"[{tier}] REVERTED: {desc} "
+                             f"({before:.1f} -> {after:.1f} us, "
+                             "below margin; pre-apply bytes restored)")
     if not any_fix:
         lines.append("NO-FIX: no mechanical tier0 candidate touches this function")
     return lines
@@ -316,6 +426,23 @@ def main(argv: list[str] | None = None) -> None:
         "--min-improvement", type=float, default=confirmation_mod.KEEP_MARGIN,
         help="Required relative gain to keep the rewrite (default: 0.10).",
     )
+    parser.add_argument(
+        "--min-absolute-us", type=float, default=0.0,
+        help="Required absolute gain in microseconds to keep the rewrite "
+        "(default: 0.0, relative-only). A rewrite clearing the relative "
+        "margin but saving less than this is reverted.",
+    )
+    parser.add_argument(
+        "--bench-cmd", default=None,
+        help="Representative-workload shell command (P1): measured min-of-5 "
+        "before/after, and the keep decision is made on ITS numbers instead "
+        "of the synthetic single-call verdict.",
+    )
+    parser.add_argument(
+        "--equiv-cmd", default=None,
+        help="Output-equivalence oracle (P7): shell command whose stdout must "
+        "be byte-identical before/after; any change reverts the rewrite.",
+    )
     parser.add_argument("--timeout", type=float, default=120.0,
                         help="Per-measurement budget in seconds (default: 120).")
     parser.add_argument("--dry-run", action="store_true",
@@ -329,7 +456,8 @@ def main(argv: list[str] | None = None) -> None:
         tiers = list(TIERS) if args.tier == "auto" else [args.tier]
         lines = apply_and_verify(
             args.file, args.func, tiers, args.min_improvement,
-            args.timeout, args.dry_run, args.diff,
+            args.timeout, args.dry_run, args.diff, args.min_absolute_us,
+            args.bench_cmd, args.equiv_cmd,
         )
     except OSError as exc:
         print(f"Error: cannot read file: {exc}", file=sys.stderr)

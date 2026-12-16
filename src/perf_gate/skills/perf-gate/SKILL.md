@@ -177,6 +177,7 @@ Run `pytest`. If tests fail:
 3. **Performance Verification** (margin-gated, not any-delta):
 Rerun `run_big_o.py` and `run_line_profile.py`.
 * Compare hotspot cost before/after with `confirmation.decide_keep(before_us, after_us)`: keep the change only on a **>10% improvement over repeated runs** (a 2% "improvement" is measurement noise, not a win) AND unit tests pass: **EXIT LOOP**.
+* UX-R01 hardened gates (all in `apply_and_verify.py`): `--min-absolute-us` adds a predeclared absolute floor (a 20%-on-2µs win is still noise); `--bench-cmd` re-measures the keep on a representative workload instead of the synthetic verdict; `--equiv-cmd` reverts unless a fixture/pin oracle's stdout is byte-identical (output-equivalence proof). Baseline scans print a `# coverage:` measured-vs-unmeasured tally on stderr and into the sidecar meta -- a mostly-unmeasurable scan is a coverage failure, never silence.
 * If the margin is not met: Revert changes and try an alternative approach.
 
 ---
