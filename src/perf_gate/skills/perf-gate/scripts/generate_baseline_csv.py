@@ -455,6 +455,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Error: {exc}", file=sys.stderr)
             sys.exit(1)
 
+    resolved_targets = len(pairs)
     if args.max_targets <= 0:
         truncated = False  # 0 (or negative) disables the count cap entirely;
         # the per-target --timeout budget remains the guard rail.
@@ -499,6 +500,14 @@ def main(argv: list[str] | None = None) -> None:
         # consumers can refuse stale/incompatible artifacts. FIELDNAMES itself
         # is unchanged -- plain csv readers must skip leading `#` lines.
         provenance = provenance_mod.current_provenance(path=provenance_path)
+        # Scan scope is comparability metadata (UX-R02/G4): a baseline
+        # capped at 30 targets compared against an uncapped sweep is not
+        # the same measurement. Stamp it so regression_gate can refuse
+        # cross-scope comparisons instead of diffing different scopes.
+        provenance["target_type"] = str(args.target_type)
+        provenance["max_targets"] = str(args.max_targets)
+        provenance["targets_resolved"] = str(resolved_targets)
+        provenance["targets_measured"] = str(len(pairs))
         for line in provenance_mod.format_preamble(provenance):
             out.write(line + "\n")
         writer = csv.DictWriter(out, fieldnames=FIELDNAMES)
@@ -526,6 +535,12 @@ def main(argv: list[str] | None = None) -> None:
                 "started_unix": started,
                 "finished_unix": time.time(),
                 "coverage": coverage,
+                "scope": {
+                    "target_type": args.target_type,
+                    "max_targets": args.max_targets,
+                    "targets_resolved": resolved_targets,
+                    "truncated": truncated,
+                },
             })
     finally:
         if args.output:

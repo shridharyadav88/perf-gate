@@ -115,9 +115,20 @@ SK=.agents/skills/perf-gate/scripts
 python3 $SK/generate_baseline_csv.py --target-type file \
   --file src/my_module.py --output baseline.csv
 
+# Whole-repo baseline (the other first-class mode: trend comparisons run
+# the same uncapped scope on both sides so the CSVs stay comparable --
+# regression_gate refuses cross-scope comparisons)
+python3 $SK/generate_baseline_csv.py --target-type repo --repo . \
+  --max-targets 0 --output baseline_<sha>.csv
+
 # 2. Deterministic tier routing (tier0 mechanical / tier1 review / tier2)
 python3 $SK/classify_findings.py --input baseline.csv \
   --output classified.csv
+
+# 2b. Two-baseline regression comparison (fixed scopes; missing or
+# unmeasured rows report UNKNOWN, never improvements)
+python3 $SK/regression_gate.py --baseline base_classified.csv \
+  --current head_classified.csv
 
 # 3a. Optional: measured heat lane (cProfile share ranking for Review)
 python3 -m cProfile -o heat.prof src/my_workload.py

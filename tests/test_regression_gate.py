@@ -33,11 +33,13 @@ def _row(**overrides):
     return row
 
 
-def _write(tmp_path, name, rows):
+def _write(tmp_path, name, rows, meta=None):
     import csv
     path = tmp_path / name
     with open(path, "w", newline="", encoding="utf-8") as f:
         f.write("# tool_version=0.1.0\n# schema_version=1\n")
+        for k, v in (meta or {}).items():
+            f.write(f"# {k}={v}\n")
         writer = csv.DictWriter(f, fieldnames=COLS)
         writer.writeheader()
         writer.writerows(rows)
@@ -151,6 +153,32 @@ class TestCli:
         assert "UNKNOWN:" in out
         assert "missing from current run" in out
         assert "No blocking regressions." in out
+
+    def test_scope_mismatch_exits_two(self, tmp_path, capsys):
+        base = _write(tmp_path, "base.csv", [_row()],
+                      meta={"target_type": "repo", "max_targets": "30"})
+        cur = _write(tmp_path, "cur.csv", [_row()],
+                     meta={"target_type": "repo", "max_targets": "0"})
+        with pytest.raises(SystemExit) as exc:
+            gate_mod.main(["--baseline", base, "--current", cur])
+        assert exc.value.code == 2
+        assert "scope mismatch" in capsys.readouterr().err
+
+    def test_matching_scope_passes(self, tmp_path, capsys):
+        meta = {"target_type": "repo", "max_targets": "0"}
+        base = _write(tmp_path, "base.csv", [_row()], meta=meta)
+        cur = _write(tmp_path, "cur.csv", [_row()], meta=meta)
+        gate_mod.main(["--baseline", base, "--current", cur])
+        assert "No blocking regressions." in capsys.readouterr().out
+
+    def test_scope_mismatches_pure(self):
+        assert gate_mod.scope_mismatches(
+            {"target_type": "repo", "max_targets": "30"},
+            {"target_type": "repo", "max_targets": "0"}) == \
+            ["max_targets: '30' vs '0'"]
+        # Absent on one side = unknown scope, not a refusal (backcompat
+        # with artifacts stamped before scope metadata existed).
+        assert gate_mod.scope_mismatches({"target_type": "repo"}, {}) == []
 
     def test_missing_tier_column_exits_two(self, tmp_path):
         bad = tmp_path / "bad.csv"

@@ -14,7 +14,10 @@ no new artifact format):
   indistinguishable from a legitimately deleted function, a scope/cap
   change between runs, and a truncated scan -- so it is reported as
   UNKNOWN, and trend consumers must treat any UNKNOWN as non-comparable;
-* harness error (exit 2): unreadable input or a missing tier column.
+* harness error (exit 2): unreadable input, a missing tier column, or a
+  scan-scope mismatch (target_type/max_targets stamped in the preamble
+  disagree -- cross-scope comparisons are refused, like cross-tier ones
+  in provenance.check_compatible).
 
 Rank improvements and resolved actionable findings are reported, never failures.
 """
@@ -24,9 +27,49 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import provenance as _provenance_mod  # noqa: E402
+except Exception:  # standalone copy without siblings: scope meta unknown
+    _provenance_mod = None  # type: ignore[assignment]
+
 DEFAULT_MARGIN = 0.10  # same 10% as confirmation.KEEP_MARGIN
+
+# Preamble keys that define the measurement scope. A baseline capped at
+# 30 targets compared against an uncapped sweep diffs two different
+# measurements; the per-row UNKNOWNs alone would understate that.
+SCOPE_KEYS = ("target_type", "max_targets")
+
+
+def read_preamble(path: str) -> dict:
+    """Provenance/scope metadata from a CSV's `#` preamble ({} if none)."""
+    if _provenance_mod is None:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return {}
+    proven, _ = _provenance_mod.split_preamble(text)
+    return proven
+
+
+def scope_mismatches(first: dict, second: dict) -> list[str]:
+    """Scope-key disagreements between two artifact preambles.
+
+    Only keys declared on BOTH sides count -- an artifact stamped before
+    scope metadata existed has unknown scope, which is reported honestly
+    by the per-row UNKNOWNs rather than refused here.
+    """
+    out = []
+    for key in SCOPE_KEYS:
+        a, b = first.get(key), second.get(key)
+        if a is not None and b is not None and a != b:
+            out.append(f"{key}: {a!r} vs {b!r}")
+    return out
 
 
 def _is_actionable(tier: str) -> bool:
@@ -156,6 +199,14 @@ def main(argv: list[str] | None = None) -> None:
                         "(same-runner only; timers are noisy).")
     args = parser.parse_args(argv)
 
+    mismatches = scope_mismatches(read_preamble(args.baseline),
+                                  read_preamble(args.current))
+    if mismatches:
+        print("Error: scan-scope mismatch -- baselines measured under "
+              "different scopes are not comparable (" +
+              "; ".join(mismatches) + "). Re-measure both sides with the "
+              "same --target-type/--max-targets.", file=sys.stderr)
+        sys.exit(2)
     result = compare(read_rows(args.baseline), read_rows(args.current),
                      margin=args.margin)
     for line in result["improvements"]:
