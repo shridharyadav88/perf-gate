@@ -1,8 +1,9 @@
 # perf-gate
 
-A deterministic pre-merge performance gate for Python: it profiles only
-the functions your diff touches, fails the PR solely on measured,
-introduced regressions, and proposes mechanical fixes for the cheap,
+A deterministic performance gate for Python with two first-class modes:
+a diff-scoped pre-merge gate (profiles only the functions your diff
+touches and fails the PR solely on measured, introduced regressions)
+and a whole-repo baseline scan for trend comparisons. It proposes mechanical fixes for the cheap,
 certain cases. What it does not do: find architectural problems (N+1
 queries, missing indexes, chatty RPCs) — those need production telemetry,
 and this tool will never claim otherwise.
@@ -13,10 +14,27 @@ and this tool will never claim otherwise.
 - **Empirical Big-O curve fitting** via `big-O`, **line hotspots** via
   `line_profiler`, **measured heat lane** via cProfile share ranking
 - **Mechanical tier0 fixes** — 19 deterministic tiers applied by
-  `apply_and_verify.py`, kept only if a `perf_counter` min-of-5 re-measure
-  clears the 10% margin, else pre-apply bytes restored
+  `apply_and_verify.py`, kept only if the gain clears both the 10%
+  relative margin and a predeclared absolute floor on an ABAB-interleaved
+  representative-workload bench (`--bench-cmd`), with byte-identical
+  output on the equivalence oracle (`--equiv-cmd`); otherwise the
+  pre-apply bytes are restored. Blocked before/after bench sets are
+  not used: load drift between sets can fake verdicts.
+- **Whole-repo baseline mode** — the same pipeline over `--target-type
+  repo` (uncapped with `--max-targets 0`), stamped with its scan scope;
+  `regression_gate.py` refuses cross-scope comparisons and reports
+  missing/unmeasured rows as UNKNOWN, never improvements. Scans print a
+  `# coverage:` measured-vs-unmeasured tally.
+- **Self-eval controls** — a versioned +/- control set
+  (`tests/controls/cases.json`) replayed in CI on releases and gate or
+  profiler-dependency changes, so the gate's own verdicts stay honest.
+- **Learned advisory detector** — `dynamic_regex_in_loop` static hint
+  (pattern built from a loop variable); advisory only, never blocks,
+  with a declared precision bar and removal trigger.
 - Deterministic lanes are stdlib only, zero tokens; the small-model input
   synthesis fallback is opt-in (`--llm-harness`)
+
+Current release: **0.2.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 - **Empirical Big-O curve fitting** via `big-O`
 - **Line-by-line operation profiling** via `line_profiler`
@@ -153,10 +171,15 @@ SK=.agents/skills/perf-gate/scripts
 python3 $SK/apply_and_verify.py --file src/my_module.py \
   --func process_records --tier auto --dry-run --diff
 
-# Apply; kept only if the perf_counter min-of-5 re-measure clears the
-# 10% margin, otherwise pre-apply bytes are restored
+# Apply; kept only if it clears the relative margin AND the absolute
+# floor on an ABAB-interleaved bench re-measure (old/new states alternate
+# per round; drift hits both sides symmetrically), otherwise restored.
+# --equiv-cmd must print byte-identical stdout before and after.
 python3 $SK/apply_and_verify.py --file src/my_module.py \
-  --func process_records --tier auto
+  --func process_records --tier auto \
+  --min-absolute-us 50 \
+  --bench-cmd "python3 src/my_workload.py --check" \
+  --equiv-cmd "python3 -m pytest tests/fixtures -q"
 ```
 
 ---
