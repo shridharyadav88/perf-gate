@@ -622,6 +622,8 @@ Post-spec additions (same stdlib-only, deterministic contract):
 * Verdict timing: keep/revert numbers come from
   `measure_verdict_us()` — `time.perf_counter()` min-of-5
   (`_VERDICT_REPEATS = 5`) over the winning synthetic call shape.
+  (Superseded in 0.2.0 by the ABAB-interleaved bench lane with
+  absolute floor + equivalence gates — see CHANGELOG.)
   The line-profiler hotspot sum is triage signal, not the verdict
   (profiler overhead variance flips micro-scale comparisons).
 
