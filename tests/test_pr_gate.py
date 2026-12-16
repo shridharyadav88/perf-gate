@@ -141,6 +141,16 @@ def test_verdict_deleted_is_improvement_error_rows_abstain():
     assert gate_mod.verdict(touched, [bad], [_ok_row()])["failures"] == []
     assert gate_mod.verdict(touched, [_ok_row()], [bad]) == {
         "failures": [], "advisories": [], "improvements": []}
+    # Error row at base still carries a static tier: same tier0 on both
+    # sides is pre-existing debt, not newly introduced (the ABAB PR's
+    # dogfood failure -- base rows were unmeasurable under CI synthesis).
+    bad_tier0 = _ok_row(tier="tier0_invariant_hoist", big_o_error="boom")
+    same = _ok_row(tier="tier0_invariant_hoist")
+    assert gate_mod.verdict(touched, [bad_tier0], [same])["failures"] == []
+    # ...but entering a tier0 tier from an errored tier1 base still fails.
+    bad_tier1 = _ok_row(tier="tier1_review", big_o_error="boom")
+    entered = gate_mod.verdict(touched, [bad_tier1], [same])
+    assert entered["failures"] and "newly tier0_invariant_hoist" in entered["failures"][0]
 
 
 def test_verdict_entered_tier0_fails_same_tier_silent_drift_advises():

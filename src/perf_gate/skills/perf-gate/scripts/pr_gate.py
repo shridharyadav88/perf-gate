@@ -262,7 +262,12 @@ def verdict(
             continue
         new_tier = new.get("tier") or ""
         if old is None or not _row_ok(old):
-            if _is_tier0(new_tier):
+            # Unmeasurable-at-base is not the same as absent-at-base: the
+            # classifier's tier is static and exists on error rows too.
+            # Same tier0 tier on both sides is pre-existing debt, not a
+            # newly introduced finding -- only a tier CHANGE fails here.
+            old_tier = (old.get("tier") or "") if old is not None else ""
+            if _is_tier0(new_tier) and new_tier != old_tier:
                 failures.append(f"{label} is newly {new_tier}")
             elif (new.get("tier") or "") == "tier2_algorithmic":
                 advisories.append(f"{label} is newly tier2_algorithmic (review)")
