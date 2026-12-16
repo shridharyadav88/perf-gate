@@ -246,6 +246,88 @@ def sidecar_path(csv_path: str) -> str:
     return csv_path + ".inputs.json"
 
 
+def _error_bucket(msg: str) -> str:
+    """Coarse failure-reason bucket for one profiler error string (P5).
+
+    Buckets are deliberately coarse: the point is a triage tally (how many
+    targets need harnesses vs hit entry-point shapes vs timed out), not a
+    per-row diagnosis -- the row already carries the full message.
+    """
+    low = (msg or "").strip().split("\n")[0].lower()
+    if not low:
+        return ""
+    if "but 1 was given" in low or "but 2 were given" in low:
+        return "entry-point shape (module main fired under the profiler)"
+    if "takes no arguments" in low or "takes 0 positional" in low:
+        return "no size parameter (zero-arg entry point)"
+    if "synthetic call failed" in low:
+        return "synthetic-input synthesis failed"
+    if "missing" in low and "positional argument" in low:
+        return "multi-arg, no defaults (needs harness)"
+    if "expected str" in low or "os.pathlike" in low or "string indices" in low:
+        return "domain-typed argument (needs harness)"
+    if "timed out" in low or "timeout" in low:
+        return "measurement timeout"
+    if "import" in low or "no module named" in low:
+        return "target import failure"
+    return (msg or "").strip().split("\n")[0][:100]
+
+
+def coverage_summary(rows: list[dict]) -> dict:
+    """Triage tally over finished rows: measured vs unmeasured + reasons.
+
+    A row counts as measured when at least one lane produced evidence
+    (Big-O fit or line hotspots). Both lanes failed = unmeasured. The
+    summary travels on stderr (never stdout -- stdout is the CSV) and in
+    the sidecar meta, so a 60%-unmeasurable scan like the one that
+    motivated it reads as a coverage failure, never silence.
+    """
+    from collections import Counter as _Counter
+    reasons: _Counter = _Counter()
+    measured = big_o_failed = line_failed = both_failed = 0
+    for row in rows:
+        bo_err = row.get("big_o_error", "") or ""
+        lp_err = row.get("line_profile_error", "") or ""
+        if not bo_err or not lp_err:
+            measured += 1
+        if bo_err and lp_err:
+            both_failed += 1
+        elif bo_err:
+            big_o_failed += 1
+        elif lp_err:
+            line_failed += 1
+        for err in (bo_err, lp_err):
+            bucket = _error_bucket(err)
+            if bucket:
+                reasons[bucket] += 1
+    return {
+        "targets": len(rows),
+        "measured": measured,
+        "unmeasured": len(rows) - measured,
+        "big_o_only_failed": big_o_failed,
+        "line_only_failed": line_failed,
+        "both_lanes_failed": both_failed,
+        "top_failure_reasons": [
+            {"reason": reason, "count": count}
+            for reason, count in reasons.most_common(5)
+        ],
+    }
+
+
+def format_coverage(summary: dict) -> list[str]:
+    """Human-readable `# coverage:` lines for stderr."""
+    lines = [
+        f"# coverage: {summary['targets']} targets, {summary['measured']} measured, "
+        f"{summary['unmeasured']} unmeasured "
+        f"(big-o-only failed: {summary['big_o_only_failed']}, "
+        f"line-only failed: {summary['line_only_failed']}, "
+        f"both failed: {summary['both_lanes_failed']})"
+    ]
+    for entry in summary["top_failure_reasons"]:
+        lines.append(f"# coverage reason: {entry['count']}x {entry['reason']}")
+    return lines
+
+
 def write_sidecar(path: str, records: list[dict], meta: dict | None = None) -> None:
     """Write input-provenance records beside a finished CSV (never mid-run)."""
     payload: dict = {"generated_by": "generate_baseline_csv", "rows": records}
@@ -425,11 +507,16 @@ def main(argv: list[str] | None = None) -> None:
         module_cache: dict = {}
         input_records: list[dict] = []
         started = time.time()
+        streamed_rows: list[dict] = []
         for i, (file_path, func_name) in enumerate(pairs, start=1):
             row = _build_one_row(file_path, func_name, module_cache, args, input_records)
             row["rank"] = i
             writer.writerow(row)
             out.flush()
+            streamed_rows.append(row)
+        coverage = coverage_summary(streamed_rows)
+        for line in format_coverage(coverage):
+            print(line, file=sys.stderr)
         if args.output:
             # Sidecar (never a column: FIELDNAMES stays frozen). Written
             # once at completion -- an interrupted run keeps its streamed
@@ -438,6 +525,7 @@ def main(argv: list[str] | None = None) -> None:
                 "targets": len(pairs),
                 "started_unix": started,
                 "finished_unix": time.time(),
+                "coverage": coverage,
             })
     finally:
         if args.output:

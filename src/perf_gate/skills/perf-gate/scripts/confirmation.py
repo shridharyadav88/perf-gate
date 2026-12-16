@@ -40,16 +40,24 @@ def tier2_confirmed(rank: int, confirmations: int = 1) -> bool:
     return False
 
 
-def decide_keep(before: float, after: float, min_improvement: float = KEEP_MARGIN) -> bool:
+def decide_keep(before: float, after: float, min_improvement: float = KEEP_MARGIN,
+                min_absolute_us: float = 0.0) -> bool:
     """Keep the rewrite iff *after* beats *before* by more than the margin.
 
     Both values are the same cost metric (e.g. total hotspot microseconds)
     measured the same way. ``before <= 0`` cannot form a ratio -- returns
     ``False`` (no evidence of improvement). Exactly-at-margin returns
     ``False``: the burden of proof is on the rewrite.
+
+    ``min_absolute_us`` is the predeclared absolute floor (P2): a rewrite
+    that clears the relative margin but saves fewer absolute microseconds
+    than the floor is noise wearing a costume at a smaller scale -- returns
+    ``False``. Default 0.0 preserves the relative-only historical behavior.
     """
     if before <= 0:
         return False
     if after >= before:
+        return False
+    if (before - after) <= min_absolute_us:
         return False
     return (before - after) / before > min_improvement
