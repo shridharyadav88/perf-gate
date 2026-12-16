@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "replay_on": ["release", "gate_change", "profiler_dependency_change"],
   "rebaseline": "Re-confirm every label on a representative workload whenever the runner changes: Python minor version, kernel, CPU class, or the big-O / line-profiler pins in pyproject.toml. A control whose label no longer reproduces is re-baselined explicitly (manifest version bump + rationale update), never silently edited to pass.",
   "cases": [
@@ -38,6 +38,12 @@
       "kind": "regression_gate",
       "expected": "unknown",
       "rationale": "Missing or unmeasured rows must surface as UNKNOWN -- a distinct outcome from both pass and genuine rejection, never silently counted either way."
+    },
+    {
+      "id": "BENCH-ABAB-INTERLEAVED",
+      "kind": "bench",
+      "expected": "interleaved",
+      "rationale": "Blocked before/after bench sets let machine-load drift fake wins (observed +/-30% at 200ms CLI scale, wider than the 10% margin). The bench lane must alternate old/new file states round-by-round and report per-side CV plus a paired-delta CI -- the residual noise floor every threshold depends on."
     },
     {
       "id": "COV-TALLY",

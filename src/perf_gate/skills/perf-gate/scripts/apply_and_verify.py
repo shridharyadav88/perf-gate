@@ -162,30 +162,116 @@ _VERDICT_REPEATS = 5
 _BENCH_REPEATS = 5
 
 
+def _bench_once(cmd: str, timeout: float | None) -> float:
+    """One timed shell run of *cmd*, wall microseconds; nonzero exit raises."""
+    start = time.perf_counter()
+    try:
+        proc = subprocess.run(cmd, shell=True, capture_output=True,
+                              timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"bench command timed out: {cmd[:120]}") from exc
+    except OSError as exc:
+        raise RuntimeError(f"bench command failed to start: {exc}") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"bench command exited {proc.returncode}: {cmd[:120]}")
+    return (time.perf_counter() - start) * 1e6
+
+
 def _measure_bench_us(cmd: str, timeout: float | None) -> float:
     """Min-of-repeats wall microseconds for one shell command (P1).
 
     Runs *cmd* through the shell ``_BENCH_REPEATS`` times and returns the
     minimum wall time. A nonzero exit on any repeat raises -- the workload
     is not a valid equivalence/performance oracle in that state.
+
+    NOTE: blocked-set measurement (all before, then all after) is biased
+    by machine-load drift between the sets -- on a shared box the swing
+    can exceed the keep margin itself. Prefer _measure_bench_ab for
+    keep/revert decisions; this helper remains for single-state timing.
     """
     best: float | None = None
+    _once = _bench_once
     for _ in range(_BENCH_REPEATS):
-        start = time.perf_counter()
-        try:
-            proc = subprocess.run(cmd, shell=True, capture_output=True,
-                                  timeout=timeout, check=False)
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError(f"bench command timed out: {cmd[:120]}") from exc
-        except OSError as exc:
-            raise RuntimeError(f"bench command failed to start: {exc}") from exc
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"bench command exited {proc.returncode}: {cmd[:120]}")
-        elapsed_us = (time.perf_counter() - start) * 1e6
+        elapsed_us = _once(cmd, timeout)
         best = elapsed_us if best is None else min(best, elapsed_us)
     assert best is not None
     return best
+
+
+def _write_bench_state(path: str, source: str) -> None:
+    """Write *source* to *path* with a strictly advancing mtime (ns).
+
+    Swapping file states between interleaved bench runs risks stale
+    bytecode: a same-size rewrite within one mtime tick can be served
+    from __pycache__. Forcing distinct ns timestamps defeats that.
+    """
+    _write(path, source)
+    now_ns = time.time_ns()
+    os.utime(path, ns=(now_ns, now_ns))
+
+
+_T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447,
+        7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228}
+
+
+def _cv(samples: list[float]) -> float:
+    """Coefficient of variation (stdev/mean); 0.0 when undefined."""
+    if len(samples) < 2:
+        return 0.0
+    mean = sum(samples) / len(samples)
+    if mean <= 0:
+        return 0.0
+    var = sum((s - mean) ** 2 for s in samples) / (len(samples) - 1)
+    return (var ** 0.5) / mean
+
+
+def _measure_bench_ab(cmd: str, path: str, old_src: str, new_src: str,
+                      timeout: float | None, repeats: int = _BENCH_REPEATS,
+                      runner=None) -> dict:
+    """Interleaved (ABAB) bench: old/new states alternate per round (N1).
+
+    Blocked before/after sets let machine-load drift between the sets
+    fake wins and regressions alike (observed +/-30% swings at 200ms CLI
+    scale on a shared box -- wider than the 10% keep margin). Alternating
+    states round-by-round makes drift hit both sides symmetrically.
+
+    Returns per-side samples/min/CV plus the paired per-round delta
+    percent with an approximate 95% CI (t-based) -- the residual noise
+    floor under interleaving, which trend thresholds depend on. *runner*
+    is injectable for tests: callable(cmd, timeout) -> microseconds.
+    Leaves *path* holding new_src; raises RuntimeError on any failure
+    (caller restores pre-apply bytes).
+    """
+    run = runner or _bench_once
+    _write_state = _write_bench_state
+    before: list[float] = []
+    after: list[float] = []
+    for _ in range(repeats):
+        _write_state(path, old_src)
+        before.append(run(cmd, timeout))
+        _write_state(path, new_src)
+        after.append(run(cmd, timeout))
+    deltas = [((b - a) / a * 100.0) if a > 0 else 0.0
+              for a, b in zip(before, after)]
+    mean_d = sum(deltas) / len(deltas) if deltas else 0.0
+    if len(deltas) >= 2:
+        var = sum((d - mean_d) ** 2 for d in deltas) / (len(deltas) - 1)
+        se = (var ** 0.5) / (len(deltas) ** 0.5)
+        tcrit = _T95.get(len(deltas) - 1, 1.96)
+        ci_lo, ci_hi = mean_d - tcrit * se, mean_d + tcrit * se
+    else:
+        ci_lo = ci_hi = mean_d
+    return {
+        "before_samples_us": before,
+        "after_samples_us": after,
+        "before_min_us": min(before) if before else 0.0,
+        "after_min_us": min(after) if after else 0.0,
+        "before_cv": _cv(before),
+        "after_cv": _cv(after),
+        "paired_delta_pct_mean": mean_d,
+        "paired_delta_pct_ci95": [ci_lo, ci_hi],
+    }
 
 
 def _equiv_output(cmd: str, timeout: float | None) -> bytes:
@@ -305,6 +391,7 @@ def apply_and_verify(
         lines.append(f"bench oracle: {bench_cmd[:120]} (decides the keep)")
     if equiv_cmd:
         lines.append(f"equivalence oracle: {equiv_cmd[:120]} (must be byte-identical)")
+    _bench_ab = _measure_bench_ab
     any_fix = False
     for tier in tiers:
         plan = _analyze(tier, _read(file_path), file_path)
@@ -323,11 +410,6 @@ def apply_and_verify(
             continue
         try:
             before = _measure_total_us(file_path, func_name, timeout)
-        except RuntimeError as exc:
-            lines.append(f"[{tier}] ERROR: {exc} -- file untouched")
-            return lines
-        try:
-            bench_before = _measure_bench_us(bench_cmd, timeout) if bench_cmd else None
         except RuntimeError as exc:
             lines.append(f"[{tier}] ERROR: {exc} -- file untouched")
             return lines
@@ -371,20 +453,31 @@ def apply_and_verify(
                              f"pre-apply bytes restored)")
                 continue
         if bench_cmd:
+            # ABAB interleaved (N1): alternate old/new file states
+            # round-by-round so load drift hits both sides symmetrically
+            # instead of biasing one blocked set. Leaves the file at
+            # `proposed`; the keep/revert paths below handle final state.
             try:
-                bench_after = _measure_bench_us(bench_cmd, timeout)
+                stats = _bench_ab(
+                    bench_cmd, file_path, pre_apply, proposed, timeout)
             except RuntimeError as exc:
                 _write(file_path, pre_apply)
                 assert _read(file_path) == pre_apply
                 lines.append(f"[{tier}] ERROR: {exc} -- restored pre-apply bytes")
                 return lines
-            assert bench_before is not None
+            bench_before = stats["before_min_us"]
+            bench_after = stats["after_min_us"]
             keep = confirmation_mod.decide_keep(
                 bench_before, bench_after, min_improvement, min_absolute_us)
             b_pct = ((bench_before - bench_after) / bench_before * 100
                      if bench_before else 0.0)
-            detail = (f"bench {bench_before:.1f} -> {bench_after:.1f} us "
-                      f"(-{b_pct:.0f}%, -{bench_before - bench_after:.1f} us abs)")
+            lo, hi = stats["paired_delta_pct_ci95"]
+            detail = (f"bench(ABAB) {bench_before:.1f} -> {bench_after:.1f} us "
+                      f"(-{b_pct:.0f}%, -{bench_before - bench_after:.1f} us abs; "
+                      f"paired delta {stats['paired_delta_pct_mean']:+.1f}% "
+                      f"95%CI [{lo:+.1f},{hi:+.1f}]; "
+                      f"CV before={stats['before_cv']:.2f} "
+                      f"after={stats['after_cv']:.2f})")
         else:
             keep = confirmation_mod.decide_keep(
                 before, after, min_improvement, min_absolute_us)
