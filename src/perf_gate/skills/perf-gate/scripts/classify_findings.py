@@ -223,6 +223,9 @@ def _static_hints(file_path: str) -> dict[str, list[str]]:
         elif hint.kind == "dynamic_regex_in_loop":
             short = (f"dynamic regex in loop at line {hint.lineno} "
                      f"(advisory, heat unverified)")
+        elif hint.kind == "double_scan":
+            short = (f"multiple regex scans over same text at line "
+                     f"{hint.lineno} (advisory, measure before fusing)")
         else:
             short = f"cache {hint.symbol} to a local (line {hint.lineno})"
         result.setdefault(hint.func_name, []).append(short)

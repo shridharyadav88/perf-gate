@@ -46,9 +46,9 @@ def _args():
         timeout=60, llm_harness=False, llm_budget=0)
 
 
-def _profile(path, func):
+def _profile(path, func, args=None):
     """Profile *func* at *path* as it currently reads; return classified row."""
-    rows = gen.build_rows([(str(path), func)], _args())
+    rows = gen.build_rows([(str(path), func)], args or _args())
     clf.classify_rows(rows)
     assert len(rows) == 1
     return rows[0]
@@ -74,18 +74,30 @@ def _csv_roundtrip(row, csv_path):
     return back[0]
 
 
-def _run_seed(tmp_path, func, v1: str, v2: str):
+def _run_seed(tmp_path, func, v1: str, v2: str, args=None):
     target = tmp_path / "mod.py"
     target.write_text(v1)
-    base_row = _csv_roundtrip(_profile(target, func), tmp_path / "base.csv")
+    base_row = _csv_roundtrip(_profile(target, func, args), tmp_path / "base.csv")
     target.write_text(v2)
-    cur_row = _csv_roundtrip(_profile(target, func), tmp_path / "cur.csv")
+    cur_row = _csv_roundtrip(_profile(target, func, args), tmp_path / "cur.csv")
     return prgate.verdict([(str(target), func)], [base_row], [cur_row]), base_row, cur_row
 
 
-RANK_V1 = "def total(xs):\n    return sum(xs)\n"
+# Python-level loops on BOTH sides: a builtin-sum baseline fits Constant
+# at small n on fast machines (timer noise swamps the slope), which made
+# this seed flake in CI. Manual loops scale measurably at n=100..2000.
+RANK_V1 = ("def total(xs):\n"
+           "    t = 0\n"
+           "    for x in xs:\n"
+           "        t += x\n"
+           "    return t\n")
 RANK_V2 = ("def total(xs):\n"
-           "    return sum(1 for x in xs for y in xs if y == x)\n")
+           "    t = 0\n"
+           "    for x in xs:\n"
+           "        for y in xs:\n"
+           "            if y == x:\n"
+           "                t += 1\n"
+           "    return t\n")
 
 TIER0_V1 = "def join(xs):\n    return ''.join(str(x) for x in xs)\n"
 TIER0_V2 = ("def join(xs):\n"
@@ -111,7 +123,11 @@ DRIFT_V2 = ("def total(xs):\n"
 
 class TestSeededBenchmark:
     def test_rank_worsening_seed_fails(self, tmp_path):
-        result, base_row, cur_row = _run_seed(tmp_path, "total", RANK_V1, RANK_V2)
+        args = types.SimpleNamespace(
+            min_n=100, max_n=2000, n_measures=6, n_timings=3, n_repeats=1,
+            timeout=120, llm_harness=False, llm_budget=0)
+        result, base_row, cur_row = _run_seed(
+            tmp_path, "total", RANK_V1, RANK_V2, args=args)
         assert result["failures"], (
             f"rank seed not caught: base rank={base_row.get('complexity_rank')} "
             f"({base_row.get('big_o_error') or base_row.get('empirical_big_o')}) "

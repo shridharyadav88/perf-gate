@@ -18,6 +18,13 @@ supported 3.9+ range):
   words). Each iteration constructs a fresh pattern string, defeating the
   ``re`` compile cache -- one measured case burned 56% of a whole run on
   recompilation. Advisory only: heat is unverified until measured.
+* ``double_scan`` -- the same text expression is fully regex-scanned at
+  three or more call sites in one function, or scanned once for a count
+  and again for samples (``count_matches`` + ``uniq_samples`` on the same
+  text). Fusing into one pass can win big (measured +37% on one hot site)
+  or lose (measured -76% where merged-pattern overhead dominates) --
+  which is why this is detection-only advice to measure first, never an
+  automatic rewrite.
 
 Learned-pattern policy for ``dynamic_regex_in_loop`` (G2): this rule was
 added because the pattern recurred (the measured 56% case plus the tier0
@@ -203,6 +210,8 @@ class _FuncAuditor(ast.NodeVisitor):
         self._loop_vars: list[set[str]] = []
         self._re_aliases = re_aliases
         self._re_direct = re_direct or {}
+        # double_scan sites: ast.dump(text-arg) -> [(lineno, site_kind)]
+        self._scan_sites: dict[str, list[tuple[int, str]]] = {}
 
     # -- loop tracking --------------------------------------------------------
 
@@ -307,9 +316,35 @@ class _FuncAuditor(ast.NodeVisitor):
         self._visit_comp(node)
 
     def visit_Call(self, node: ast.Call) -> None:
+        method = None
+        func = node.func
+        # --- scan-site recording (double_scan detector, G2 follow-up) ---
+        scan_text = None
+        scan_kind = None
+        if isinstance(func, ast.Name) and func.id in ("count_matches",
+                                                      "uniq_samples") \
+                and len(node.args) >= 2:
+            scan_text, scan_kind = node.args[0], func.id
+        elif isinstance(func, ast.Attribute) and func.attr in _RE_METHODS:
+            # module-level re.<m>(pattern, ..., string): sub/subn carry the
+            # string at index 2 (pattern, repl, string), the rest at 1.
+            tidx = 2 if func.attr in ("sub", "subn") else 1
+            if isinstance(func.value, ast.Name) \
+                    and func.value.id in self._re_aliases and len(node.args) > tidx:
+                scan_text, scan_kind = node.args[tidx], f"re.{func.attr}"
+            elif isinstance(func.value, ast.Call) and node.args:
+                scan_text, scan_kind = node.args[0], func.attr
+        elif isinstance(func, ast.Name) and func.id in self._re_direct \
+                and self._re_direct[func.id] in _RE_METHODS and len(node.args) >= 2:
+            _dm = self._re_direct[func.id]
+            _tidx = 2 if _dm in ("sub", "subn") else 1
+            if len(node.args) > _tidx:
+                scan_text, scan_kind = node.args[_tidx], f"re.{_dm}"
+        if scan_text is not None and scan_kind is not None:
+            key = ast.dump(scan_text)
+            self._scan_sites.setdefault(key, []).append((node.lineno, scan_kind))
+        # --- dynamic_regex_in_loop (existing) ---
         if self._in_loop > 0 and node.args:
-            method = None
-            func = node.func
             if (isinstance(func, ast.Attribute)
                     and isinstance(func.value, ast.Name)
                     and func.value.id in self._re_aliases
@@ -336,6 +371,35 @@ class _FuncAuditor(ast.NodeVisitor):
                     ))
         self.generic_visit(node)
 
+    def finish(self) -> None:
+        """Emit double_scan hints from recorded scan sites (per function).
+
+        Fires when one text expression is scanned at >=3 sites, or when a
+        count scan and a sample rescan share the same text (the measured
+        fusion candidates). Advisory only -- fusion can also lose
+        (measured -76% on merged-pattern overhead), so this never
+        auto-rewrites; it tells a human/agent where to measure.
+        """
+        _Hint = AuditHint
+        for sites in self._scan_sites.values():
+            kinds = {k for _, k in sites}
+            if len(sites) >= 3 or {"count_matches", "uniq_samples"} <= kinds:
+                first_line = min(ln for ln, _ in sites)
+                self._plan.hints.append(_Hint(
+                    func_name=self._func_name,
+                    lineno=first_line,
+                    col=0,
+                    kind="double_scan",
+                    detail=(
+                        f"multiple full-text regex scans over the same text "
+                        f"in '{self._func_name}' ({len(sites)} sites: "
+                        f"{', '.join(sorted(kinds))}) -- consider fusing "
+                        f"into one pass deriving counts+samples together "
+                        f"(advisory, measure first)"
+                    ),
+                    symbol=",".join(sorted(kinds)),
+                ))
+
 
 def analyze_tree(
     tree: ast.AST,
@@ -355,6 +419,7 @@ def analyze_tree(
             auditor = _auditor_cls(node.name, roots, plan,
                                    re_aliases=aliases, re_direct=direct)
             auditor.generic_visit(node)
+            auditor.finish()
     plan.hints.sort(key=lambda h: (h.func_name, h.lineno, h.col))
     return plan
 
