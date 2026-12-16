@@ -65,7 +65,8 @@ def scope_mismatches(first: dict, second: dict) -> list[str]:
     by the per-row UNKNOWNs rather than refused here.
     """
     out = []
-    for key in SCOPE_KEYS:
+    keys = SCOPE_KEYS
+    for key in keys:
         a, b = first.get(key), second.get(key)
         if a is not None and b is not None and a != b:
             out.append(f"{key}: {a!r} vs {b!r}")
@@ -127,6 +128,10 @@ def compare(baseline: list[dict], current: list[dict],
     """Diff two classified row sets; pure function for tests and CLI."""
     base = {(r.get("file"), r.get("function")): r for r in baseline}
     cur = {(r.get("file"), r.get("function")): r for r in current}
+    _fully = _fully_unmeasured
+    _actionable = _is_actionable
+    _rank_of = _rank
+    _time_of = _time_us
     failures: list[str] = []
     advisories: list[str] = []
     improvements: list[str] = []
@@ -135,7 +140,7 @@ def compare(baseline: list[dict], current: list[dict],
         old, new = base.get(key), cur.get(key)
         label = f"{key[0]} :: {key[1]}"
         if old is None:
-            if new is not None and _is_actionable(new.get("tier") or ""):
+            if new is not None and _actionable(new.get("tier") or ""):
                 failures.append(f"{label} is newly {new['tier']}")
             continue
         if new is None:
@@ -147,13 +152,13 @@ def compare(baseline: list[dict], current: list[dict],
                 f"(was tier={old.get('tier') or '?'}, "
                 f"rank={old.get('complexity_rank') or '?'})")
             continue
-        if _fully_unmeasured(old) or _fully_unmeasured(new):
-            side = "baseline" if _fully_unmeasured(old) else "current"
+        if _fully(old) or _fully(new):
+            side = "baseline" if _fully(old) else "current"
             unknowns.append(
                 f"{label} unmeasured in {side} run (both profiler lanes "
                 f"failed); no comparison possible")
             continue
-        old_rank, new_rank = _rank(old), _rank(new)
+        old_rank, new_rank = _rank_of(old), _rank_of(new)
         if old_rank is None or new_rank is None:
             side = "baseline" if old_rank is None else "current"
             unknowns.append(
@@ -170,9 +175,9 @@ def compare(baseline: list[dict], current: list[dict],
                 f"{label} complexity rank {old_rank} -> {new_rank}")
         old_tier = old.get("tier") or ""
         new_tier = new.get("tier") or ""
-        if _is_actionable(new_tier) and old_tier != new_tier:
+        if _actionable(new_tier) and old_tier != new_tier:
             failures.append(f"{label} entered {new_tier} (was {old_tier})")
-        old_t, new_t = _time_us(old), _time_us(new)
+        old_t, new_t = _time_of(old), _time_of(new)
         if old_t and new_t and old_t > 0:
             drift = (new_t - old_t) / old_t
             if drift > margin:

@@ -508,7 +508,8 @@ def main(argv: list[str] | None = None) -> None:
         provenance["max_targets"] = str(args.max_targets)
         provenance["targets_resolved"] = str(resolved_targets)
         provenance["targets_measured"] = str(len(pairs))
-        for line in provenance_mod.format_preamble(provenance):
+        _fmt_preamble = provenance_mod.format_preamble
+        for line in _fmt_preamble(provenance):
             out.write(line + "\n")
         writer = csv.DictWriter(out, fieldnames=FIELDNAMES)
         writer.writeheader()
@@ -517,15 +518,18 @@ def main(argv: list[str] | None = None) -> None:
         input_records: list[dict] = []
         started = time.time()
         streamed_rows: list[dict] = []
+        _build_row = _build_one_row
         for i, (file_path, func_name) in enumerate(pairs, start=1):
-            row = _build_one_row(file_path, func_name, module_cache, args, input_records)
+            row = _build_row(file_path, func_name, module_cache, args, input_records)
             row["rank"] = i
             writer.writerow(row)
             out.flush()
             streamed_rows.append(row)
         coverage = coverage_summary(streamed_rows)
-        for line in format_coverage(coverage):
-            print(line, file=sys.stderr)
+        _fmt_cov = format_coverage
+        _stderr = sys.stderr
+        for line in _fmt_cov(coverage):
+            print(line, file=_stderr)
         if args.output:
             # Sidecar (never a column: FIELDNAMES stays frozen). Written
             # once at completion -- an interrupted run keeps its streamed

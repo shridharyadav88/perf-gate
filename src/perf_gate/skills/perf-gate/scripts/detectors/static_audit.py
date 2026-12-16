@@ -120,8 +120,9 @@ def _target_names(target: ast.AST) -> list[str]:
         return _target_names(target.value)
     if isinstance(target, (ast.Tuple, ast.List)):
         names: list[str] = []
+        _tn = _target_names  # local alias: avoid a global load per element
         for elt in target.elts:
-            names.extend(_target_names(elt))
+            names.extend(_tn(elt))
         return names
     return []
 
@@ -145,16 +146,18 @@ def _collect_re_bindings(tree: ast.AST, func_node) -> tuple[frozenset, dict]:
     direct: dict[str, str] = {}
 
     def _scan_imports(node: ast.AST, prune_funcs: bool) -> None:
+        _func_nodes = _FUNC_NODES
+        _ast = ast
         stack = [node]
         while stack:
             cur = stack.pop()
-            if prune_funcs and isinstance(cur, _FUNC_NODES) and cur is not node:
+            if prune_funcs and isinstance(cur, _func_nodes) and cur is not node:
                 continue
-            if isinstance(cur, ast.Import):
+            if isinstance(cur, _ast.Import):
                 for alias in cur.names:
                     if alias.name == "re" or alias.name.startswith("re."):
                         aliases.add(alias.asname or "re")
-            elif isinstance(cur, ast.ImportFrom) and cur.module == "re":
+            elif isinstance(cur, _ast.ImportFrom) and cur.module == "re":
                 for alias in cur.names:
                     direct[alias.asname or alias.name] = alias.name
             stack.extend(ast.iter_child_nodes(cur))
@@ -170,8 +173,10 @@ def _collect_re_bindings(tree: ast.AST, func_node) -> tuple[frozenset, dict]:
         shadowed.add(args.vararg.arg)
     if args.kwarg:
         shadowed.add(args.kwarg.arg)
-    for node in _iter_scope_nodes(func_node):
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+    _iter_scope = _iter_scope_nodes
+    _ast = ast
+    for node in _iter_scope(func_node):
+        if isinstance(node, _ast.Name) and isinstance(node.ctx, _ast.Store):
             shadowed.add(node.id)
     aliases -= shadowed
     direct = {k: v for k, v in direct.items() if k not in shadowed}
@@ -340,10 +345,14 @@ def analyze_tree(
     """Audit an already-parsed *tree* (P8: share one parse across detectors)."""
     roots = frozenset(cached_attr_roots) if cached_attr_roots else DEFAULT_CACHED_ATTR_ROOTS
     plan = AuditPlan()
-    for node in ast.walk(tree):
-        if isinstance(node, _FUNC_NODES):
-            aliases, direct = _collect_re_bindings(tree, node)
-            auditor = _FuncAuditor(node.name, roots, plan,
+    _func_nodes = _FUNC_NODES
+    _auditor_cls = _FuncAuditor
+    _collect = _collect_re_bindings
+    _walk = ast.walk
+    for node in _walk(tree):
+        if isinstance(node, _func_nodes):
+            aliases, direct = _collect(tree, node)
+            auditor = _auditor_cls(node.name, roots, plan,
                                    re_aliases=aliases, re_direct=direct)
             auditor.generic_visit(node)
     plan.hints.sort(key=lambda h: (h.func_name, h.lineno, h.col))
