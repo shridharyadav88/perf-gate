@@ -13,6 +13,22 @@ supported 3.9+ range):
   is a known module/global alias (default ``math``/``np``/``sys``,
   configurable). Such loads pay global/dict lookup on every iteration and
   are cheap to hoist to a local before the loop.
+* ``dynamic_regex_in_loop`` -- a pattern built from a loop variable inside
+  the loop (``re.findall("(?:" + re.escape(w) + ")", text)`` for ``w`` in
+  words). Each iteration constructs a fresh pattern string, defeating the
+  ``re`` compile cache -- one measured case burned 56% of a whole run on
+  recompilation. Advisory only: heat is unverified until measured.
+
+Learned-pattern policy for ``dynamic_regex_in_loop`` (G2): this rule was
+added because the pattern recurred (the measured 56% case plus the tier0
+re_call flags pointing at the same functions), not generated per fix. It
+may only ever advise -- it never escalates a tier and never blocks a merge
+(the gate fails PRs solely on measured, introduced regressions). Precision
+bar: zero false positives on the near-miss corpus in
+``tests/test_dynamic_regex_detector.py`` (constant patterns the cache
+absorbs, loop-invariant patterns, shadowed ``re`` bindings). Removal
+trigger: any near-miss regression, or hit-rate on labelled corpora below
+100% precision over 20 sampled hits -- suspend the rule until fixed.
 
 Deliberately NOT flagged (near-miss negatives, covered by tests):
 
@@ -55,7 +71,7 @@ class AuditHint:
     func_name: str
     lineno: int
     col: int
-    kind: str  # "nested_loop" | "attr_cache"
+    kind: str  # "nested_loop" | "attr_cache" | "dynamic_regex_in_loop"
     detail: str
     symbol: str = ""  # e.g. "math.pi" for attr_cache; "" otherwise
 
@@ -96,15 +112,92 @@ def _iter_scope_nodes(tree: ast.AST):
         yield node
 
 
+def _target_names(target: ast.AST) -> list[str]:
+    """Plain variable names bound by a loop/comprehension target."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, ast.Starred):
+        return _target_names(target.value)
+    if isinstance(target, (ast.Tuple, ast.List)):
+        names: list[str] = []
+        for elt in target.elts:
+            names.extend(_target_names(elt))
+        return names
+    return []
+
+
+_RE_METHODS = frozenset({
+    "compile", "findall", "finditer", "search", "match", "fullmatch",
+    "sub", "subn", "split",
+})
+
+
+def _collect_re_bindings(tree: ast.AST, func_node) -> tuple[frozenset, dict]:
+    """Resolve ``re`` bindings visible inside one function scope.
+
+    Returns (module aliases, {local name: re attribute}) minus any name
+    shadowed by a parameter or a local store -- calls through a shadowed
+    ``re`` are never flagged (precision first). Module-level imports are
+    collected with nested function scopes pruned; function-local imports
+    come from the function's own scope.
+    """
+    aliases: set[str] = set()
+    direct: dict[str, str] = {}
+
+    def _scan_imports(node: ast.AST, prune_funcs: bool) -> None:
+        stack = [node]
+        while stack:
+            cur = stack.pop()
+            if prune_funcs and isinstance(cur, _FUNC_NODES) and cur is not node:
+                continue
+            if isinstance(cur, ast.Import):
+                for alias in cur.names:
+                    if alias.name == "re" or alias.name.startswith("re."):
+                        aliases.add(alias.asname or "re")
+            elif isinstance(cur, ast.ImportFrom) and cur.module == "re":
+                for alias in cur.names:
+                    direct[alias.asname or alias.name] = alias.name
+            stack.extend(ast.iter_child_nodes(cur))
+
+    _scan_imports(tree, prune_funcs=True)
+    _scan_imports(func_node, prune_funcs=False)
+
+    shadowed: set[str] = set()
+    args = func_node.args
+    for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs):
+        shadowed.add(arg.arg)
+    if args.vararg:
+        shadowed.add(args.vararg.arg)
+    if args.kwarg:
+        shadowed.add(args.kwarg.arg)
+    for node in _iter_scope_nodes(func_node):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            shadowed.add(node.id)
+    aliases -= shadowed
+    direct = {k: v for k, v in direct.items() if k not in shadowed}
+    return frozenset(aliases), direct
+
+
+def _pattern_references(expr: ast.AST, names: set[str]) -> bool:
+    """True when *expr* mentions any name in *names* (nested included)."""
+    return any(isinstance(n, ast.Name) and n.id in names
+               for n in ast.walk(expr))
+
+
 class _FuncAuditor(ast.NodeVisitor):
     """Collect hints for one function body (nested ``def``s excluded)."""
 
-    def __init__(self, func_name: str, cached_attr_roots: frozenset, plan: AuditPlan):
+    def __init__(self, func_name: str, cached_attr_roots: frozenset, plan: AuditPlan,
+                 re_aliases: frozenset = frozenset(),
+                 re_direct: dict | None = None):
         self._func_name = func_name
         self._roots = cached_attr_roots
         self._plan = plan
         self._in_loop = 0
         self._warned_loops: set[tuple[int, int]] = set()
+        self._loop_vars: list[set[str]] = []
+        self._re_aliases = re_aliases
+        self._re_direct = re_direct or {}
 
     # -- loop tracking --------------------------------------------------------
 
@@ -114,19 +207,24 @@ class _FuncAuditor(ast.NodeVisitor):
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         return  # nested def: analyzed separately under its own name
 
-    def _enter_loop(self, node: ast.For | ast.AsyncFor | ast.While) -> None:
+    def _enter_loop(self, node: ast.For | ast.AsyncFor | ast.While,
+                    var_names: frozenset = frozenset()) -> None:
         self._in_loop += 1
+        self._loop_vars.append(set(var_names))
         self.check_complexity(node)
         self.generic_visit(node)
+        self._loop_vars.pop()
         self._in_loop -= 1
 
     def visit_For(self, node: ast.For) -> None:
-        self._enter_loop(node)
+        self._enter_loop(node, frozenset(_target_names(node.target)))
 
     def visit_AsyncFor(self, node: ast.AsyncFor) -> None:
-        self._enter_loop(node)
+        self._enter_loop(node, frozenset(_target_names(node.target)))
 
     def visit_While(self, node: ast.While) -> None:
+        # No loop variable to reference; dynamic patterns keyed on mutated
+        # locals are a documented v1 blind spot (heat lane must confirm).
         self._enter_loop(node)
 
     def check_complexity(self, node: ast.AST) -> None:
@@ -179,6 +277,60 @@ class _FuncAuditor(ast.NodeVisitor):
                 ))
         self.generic_visit(node)
 
+    # -- dynamic regex in loop (G2, advisory) --------------------------------
+
+    def _visit_comp(self, node: ast.AST) -> None:
+        names: set[str] = set()
+        for gen in getattr(node, "generators", []):
+            names.update(_target_names(gen.target))
+        self._in_loop += 1
+        self._loop_vars.append(names)
+        self.generic_visit(node)
+        self._loop_vars.pop()
+        self._in_loop -= 1
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comp(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comp(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comp(node)
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._visit_comp(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if self._in_loop > 0 and node.args:
+            method = None
+            func = node.func
+            if (isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id in self._re_aliases
+                    and func.attr in _RE_METHODS):
+                method = func.attr
+            elif isinstance(func, ast.Name) and func.id in self._re_direct:
+                method = self._re_direct[func.id]
+            if method is not None:
+                loop_vars = set().union(*self._loop_vars) if self._loop_vars else set()
+                if loop_vars and _pattern_references(node.args[0], loop_vars):
+                    self._plan.hints.append(AuditHint(
+                        func_name=self._func_name,
+                        lineno=node.lineno,
+                        col=node.col_offset,
+                        kind="dynamic_regex_in_loop",
+                        detail=(
+                            f"dynamic regex pattern built from a loop "
+                            f"variable in '{self._func_name}' "
+                            f"(re.{method} at line {node.lineno}) -- rebuilds "
+                            f"and recompiles per iteration; build one pattern "
+                            f"outside the loop (advisory, heat unverified)"
+                        ),
+                        symbol=f"re.{method}",
+                    ))
+        self.generic_visit(node)
+
 
 def analyze_tree(
     tree: ast.AST,
@@ -190,7 +342,9 @@ def analyze_tree(
     plan = AuditPlan()
     for node in ast.walk(tree):
         if isinstance(node, _FUNC_NODES):
-            auditor = _FuncAuditor(node.name, roots, plan)
+            aliases, direct = _collect_re_bindings(tree, node)
+            auditor = _FuncAuditor(node.name, roots, plan,
+                                   re_aliases=aliases, re_direct=direct)
             auditor.generic_visit(node)
     plan.hints.sort(key=lambda h: (h.func_name, h.lineno, h.col))
     return plan
