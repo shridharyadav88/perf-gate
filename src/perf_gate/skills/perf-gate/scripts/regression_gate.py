@@ -8,9 +8,15 @@ no new artifact format):
 * advisory: wall-clock hotspot movement beyond --margin (timers are noisy
   and CI runners vary -- harden with --strict-time only on a pinned
   runner);
+* unknown (never an improvement, never a pass-by-silence): a baseline row
+  missing from the current run, or a row unmeasured on either side (both
+  profiler lanes failed, or no complexity rank). Missing-from-current is
+  indistinguishable from a legitimately deleted function, a scope/cap
+  change between runs, and a truncated scan -- so it is reported as
+  UNKNOWN, and trend consumers must treat any UNKNOWN as non-comparable;
 * harness error (exit 2): unreadable input or a missing tier column.
 
-Rank improvements and resolved findings are reported, never failures.
+Rank improvements and resolved actionable findings are reported, never failures.
 """
 
 from __future__ import annotations
@@ -63,6 +69,16 @@ def _time_us(row: dict) -> float | None:
         return None
 
 
+def _fully_unmeasured(row: dict) -> bool:
+    """True when both profiler lanes failed (or errored empty) for *row*.
+
+    Such a row carries no complexity rank evidence either -- comparing it
+    against a measured counterpart would manufacture a verdict from noise.
+    """
+    return bool((row.get("big_o_error") or "").strip()
+                and (row.get("line_profile_error") or "").strip())
+
+
 def compare(baseline: list[dict], current: list[dict],
             margin: float = DEFAULT_MARGIN) -> dict:
     """Diff two classified row sets; pure function for tests and CLI."""
@@ -71,6 +87,7 @@ def compare(baseline: list[dict], current: list[dict],
     failures: list[str] = []
     advisories: list[str] = []
     improvements: list[str] = []
+    unknowns: list[str] = []
     for key in sorted(set(base) | set(cur)):
         old, new = base.get(key), cur.get(key)
         label = f"{key[0]} :: {key[1]}"
@@ -79,18 +96,35 @@ def compare(baseline: list[dict], current: list[dict],
                 failures.append(f"{label} is newly {new['tier']}")
             continue
         if new is None:
-            improvements.append(f"{label} no longer reported")
+            # Missing != resolved: deletion, scope/cap change, and a
+            # truncated scan look identical here. UNKNOWN, never an
+            # improvement (trend comparability depends on this).
+            unknowns.append(
+                f"{label} missing from current run "
+                f"(was tier={old.get('tier') or '?'}, "
+                f"rank={old.get('complexity_rank') or '?'})")
+            continue
+        if _fully_unmeasured(old) or _fully_unmeasured(new):
+            side = "baseline" if _fully_unmeasured(old) else "current"
+            unknowns.append(
+                f"{label} unmeasured in {side} run (both profiler lanes "
+                f"failed); no comparison possible")
             continue
         old_rank, new_rank = _rank(old), _rank(new)
-        if old_rank is not None and new_rank is not None:
-            if old_rank >= 0 and new_rank > old_rank:
-                failures.append(
-                    f"{label} complexity rank {old_rank} -> {new_rank} "
-                    f"({old.get('empirical_big_o', '?')} -> "
-                    f"{new.get('empirical_big_o', '?')})")
-            elif new_rank < old_rank:
-                improvements.append(
-                    f"{label} complexity rank {old_rank} -> {new_rank}")
+        if old_rank is None or new_rank is None:
+            side = "baseline" if old_rank is None else "current"
+            unknowns.append(
+                f"{label} complexity rank unmeasured in {side} run; "
+                f"no comparison possible")
+            continue
+        if old_rank >= 0 and new_rank > old_rank:
+            failures.append(
+                f"{label} complexity rank {old_rank} -> {new_rank} "
+                f"({old.get('empirical_big_o', '?')} -> "
+                f"{new.get('empirical_big_o', '?')})")
+        elif new_rank < old_rank:
+            improvements.append(
+                f"{label} complexity rank {old_rank} -> {new_rank}")
         old_tier = old.get("tier") or ""
         new_tier = new.get("tier") or ""
         if _is_actionable(new_tier) and old_tier != new_tier:
@@ -103,7 +137,7 @@ def compare(baseline: list[dict], current: list[dict],
                     f"{label} hotspot {old_t:.1f}us -> {new_t:.1f}us "
                     f"(+{100 * drift:.0f}%, margin {100 * margin:.0f}%)")
     return {"failures": failures, "advisories": advisories,
-            "improvements": improvements}
+            "improvements": improvements, "unknowns": unknowns}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -126,6 +160,8 @@ def main(argv: list[str] | None = None) -> None:
                      margin=args.margin)
     for line in result["improvements"]:
         print(f"IMPROVED: {line}")
+    for line in result.get("unknowns", []):
+        print(f"UNKNOWN: {line}")
     for line in result["advisories"]:
         print(f"{'FAIL' if args.strict_time else 'ADVISORY'}: {line}")
     for line in result["failures"]:

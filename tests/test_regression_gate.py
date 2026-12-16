@@ -48,7 +48,7 @@ class TestCompare:
     def test_identical_passes(self):
         result = gate_mod.compare([_row()], [_row()])
         assert result == {"failures": [], "advisories": [],
-                          "improvements": []}
+                          "improvements": [], "unknowns": []}
 
     def test_rank_increase_fails(self):
         result = gate_mod.compare([_row()], [_row(complexity_rank="5")])
@@ -72,9 +72,40 @@ class TestCompare:
         assert any("newly tier0_str_join" in f or
                    "entered tier0_str_join" in f for f in result["failures"])
 
-    def test_resolved_row_is_improvement(self):
+    def test_missing_current_row_is_unknown_not_improvement(self):
+        # Step-0 fix (UX-R02): a baseline row absent from current must
+        # never read as resolved/improved -- deletion, a scope/cap change,
+        # and a truncated scan are indistinguishable in the CSVs.
         result = gate_mod.compare([_row(), _row(function="g")], [_row()])
-        assert result["improvements"] == ["a.py :: g no longer reported"]
+        assert result["improvements"] == []
+        assert result["failures"] == []
+        assert len(result["unknowns"]) == 1
+        assert "a.py :: g missing from current run" in result["unknowns"][0]
+
+    def test_unmeasured_current_row_is_unknown(self):
+        bad = _row(complexity_rank="-1",
+                   big_o_error="synthetic call failed",
+                   line_profile_error="missing arg")
+        result = gate_mod.compare([_row()], [bad])
+        assert result["failures"] == []
+        assert result["improvements"] == []
+        assert len(result["unknowns"]) == 1
+        assert "unmeasured in current run" in result["unknowns"][0]
+
+    def test_unmeasured_baseline_row_is_unknown(self):
+        bad = _row(complexity_rank="-1",
+                   big_o_error="synthetic call failed",
+                   line_profile_error="missing arg")
+        result = gate_mod.compare([bad], [_row(complexity_rank="6")])
+        assert result["failures"] == []
+        assert len(result["unknowns"]) == 1
+        assert "unmeasured in baseline run" in result["unknowns"][0]
+
+    def test_unranked_current_row_is_unknown(self):
+        result = gate_mod.compare([_row()], [_row(complexity_rank="")])
+        assert result["failures"] == []
+        assert len(result["unknowns"]) == 1
+        assert "rank unmeasured in current run" in result["unknowns"][0]
 
     def test_time_drift_is_advisory_by_default(self):
         result = gate_mod.compare(
@@ -111,6 +142,15 @@ class TestCli:
                            "--strict-time"])
         assert exc.value.code == 1
         assert "FAIL" in capsys.readouterr().out
+
+    def test_missing_row_prints_unknown_and_passes(self, tmp_path, capsys):
+        base = _write(tmp_path, "base.csv", [_row(), _row(function="g")])
+        cur = _write(tmp_path, "cur.csv", [_row()])
+        gate_mod.main(["--baseline", base, "--current", cur])
+        out = capsys.readouterr().out
+        assert "UNKNOWN:" in out
+        assert "missing from current run" in out
+        assert "No blocking regressions." in out
 
     def test_missing_tier_column_exits_two(self, tmp_path):
         bad = tmp_path / "bad.csv"
