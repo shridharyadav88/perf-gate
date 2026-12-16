@@ -43,6 +43,7 @@ def _load_by_path(name: str, path):
 conf = _load_module("_test_g3_conf", "perf-gate/scripts/confirmation.py")
 gate = _load_module("_test_g3_gate", "perf-gate/scripts/regression_gate.py")
 base = _load_module("_test_g3_base", "perf-gate/scripts/generate_baseline_csv.py")
+mech = _load_module("_test_g3_mech", "perf-gate/scripts/apply_and_verify.py")
 
 CONTROLS = importlib.resources.files("perf_gate") / ".." / ".." / "tests" / "controls"
 # importlib.resources anchors at the installed package; when running from a
@@ -59,7 +60,7 @@ CASES = {c["id"]: c for c in MANIFEST["cases"]}
 REQUIRED_CASES = {
     "NEG-NOISE-FLOOR", "NEG-BELOW-MARGIN", "NEG-FASTER-BUT-WRONG",
     "NEG-SEEDED-REGRESSION", "POS-REAL-KEEP", "UNMEASURED-NOT-A-PASS",
-    "COV-TALLY",
+    "COV-TALLY", "BENCH-ABAB-INTERLEAVED",
 }
 
 
@@ -153,6 +154,36 @@ class TestUnmeasuredIsNotAPass:
         assert result["improvements"] == []
         assert result["failures"] == []
         assert len(result["unknowns"]) == 1
+
+
+class TestABABControl:
+    def test_interleaved_states_and_stats(self, tmp_path):
+        assert CASES["BENCH-ABAB-INTERLEAVED"]["expected"] == "interleaved"
+        target = tmp_path / "mod.py"
+        target.write_text("MARKER = 'old'\n")
+        seen_states = []
+        scripted = {"old": iter([100.0, 102.0, 98.0, 101.0, 99.0]),
+                    "new": iter([70.0, 71.0, 69.0, 72.0, 70.0])}
+
+        def fake_runner(cmd, timeout):
+            content = target.read_text()
+            state = "old" if "'old'" in content else "new"
+            seen_states.append(state)
+            return next(scripted[state])
+
+        stats = mech._measure_bench_ab(
+            "ignored", str(target), "MARKER = 'old'\n", "MARKER = 'new'\n",
+            timeout=None, repeats=5, runner=fake_runner)
+        assert seen_states == ["old", "new"] * 5
+        assert stats["before_min_us"] == 98.0
+        assert stats["after_min_us"] == 69.0
+        assert 0 < stats["before_cv"] < 0.1
+        assert 0 < stats["after_cv"] < 0.1
+        lo, hi = stats["paired_delta_pct_ci95"]
+        assert lo < stats["paired_delta_pct_mean"] < hi
+        assert stats["paired_delta_pct_mean"] < -25.0
+        # Leaves the file in the new state (caller handles keep/revert).
+        assert target.read_text() == "MARKER = 'new'\n"
 
 
 class TestCoverageControl:
