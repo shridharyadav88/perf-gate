@@ -34,8 +34,11 @@ from profilers import timeouts  # noqa: E402
 
 DEFAULT_OLLAMA_MODEL = "qwen2.5-coder:7b"
 DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.1-8b-instruct"
+DEFAULT_META_MODEL = "muse-ember-1.1"
 DEFAULT_HOST = "http://localhost:11434"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+META_URL = "https://api.meta.ai/v1/chat/completions"
+META_MODELS_URL = "https://api.meta.ai/v1/models"
 DEFAULT_TIMEOUT = 60.0
 DEFAULT_MAX_TOKENS = 600
 DEFAULT_CACHE = os.path.join(
@@ -79,6 +82,13 @@ def openrouter_key() -> str | None:
     return os.environ.get("OPENROUTER_API_KEY") or None
 
 
+def meta_key() -> str | None:
+    """Meta API key: META_API_KEY, else MODEL_API_KEY (the env name the
+    Hermes meta-ai credential references; canonical copy in Bitwarden,
+    synced into the profile .env). Never logged."""
+    return os.environ.get("META_API_KEY") or os.environ.get("MODEL_API_KEY") or None
+
+
 def _post_json(url: str, payload: dict, timeout: float,
                headers: dict | None = None) -> dict:
     import urllib.error
@@ -118,8 +128,20 @@ def check_backend(backend: str, timeout: float = 10.0) -> None:
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise LlmBackendUnreachable(f"cannot reach openrouter: {exc}") from exc
         return
+    if backend == "meta":
+        if not meta_key():
+            raise LlmBackendUnreachable(
+                "meta backend needs META_API_KEY or MODEL_API_KEY in the environment"
+            )
+        req = urllib.request.Request(META_MODELS_URL, headers={"Authorization": f"Bearer {meta_key()}"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                response.read(1)
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            raise LlmBackendUnreachable(f"cannot reach meta api: {exc}") from exc
+        return
     if backend != "ollama":
-        raise LlmProposalError(f"unknown backend '{backend}' (ollama|openrouter)")
+        raise LlmProposalError(f"unknown backend '{backend}' (ollama|openrouter|meta)")
     url = f"{ollama_host()}/api/tags"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
@@ -134,21 +156,31 @@ def check_backend(backend: str, timeout: float = 10.0) -> None:
 def generate_text(backend: str, model: str, prompt: str, timeout: float,
                   max_tokens: int = DEFAULT_MAX_TOKENS) -> str:
     """Ask the model for text; return the raw response string."""
-    if backend == "openrouter":
-        key = openrouter_key()
+    if backend in ("openrouter", "meta"):
+        if backend == "openrouter":
+            key = openrouter_key()
+            url = OPENROUTER_URL
+            need = "openrouter backend needs OPENROUTER_API_KEY in the environment"
+        else:
+            key = meta_key()
+            url = META_URL
+            need = "meta backend needs META_API_KEY or MODEL_API_KEY in the environment"
         if not key:
-            raise LlmBackendUnreachable(
-                "openrouter backend needs OPENROUTER_API_KEY in the environment"
-            )
-        payload = {"model": model,
+            raise LlmBackendUnreachable(need)
+        if backend == "meta":
+            # Reasoning models spend completion budget on reasoning
+            # before emitting content (85 tokens for a trivial "OK");
+            # the 600-token default starves spec replies.
+            max_tokens = max(max_tokens, 2048)
+        payload = {"model": model or (DEFAULT_OPENROUTER_MODEL if backend == "openrouter" else DEFAULT_META_MODEL),
                    "messages": [{"role": "user", "content": prompt}],
                    "temperature": 0.0, "max_tokens": max_tokens}
-        body = _post_json(OPENROUTER_URL, payload, timeout,
+        body = _post_json(url, payload, timeout,
                           headers={"Authorization": f"Bearer {key}"})
         try:
             text = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise LlmProposalError(f"openrouter returned an unexpected shape: {exc}") from exc
+            raise LlmProposalError(f"{backend} returned an unexpected shape: {exc}") from exc
     elif backend == "ollama":
         payload = {"model": model or DEFAULT_OLLAMA_MODEL, "prompt": prompt,
                    "stream": False,
@@ -156,7 +188,7 @@ def generate_text(backend: str, model: str, prompt: str, timeout: float,
         body = _post_json(f"{ollama_host()}/api/generate", payload, timeout)
         text = body.get("response", "")
     else:
-        raise LlmProposalError(f"unknown backend '{backend}' (ollama|openrouter)")
+        raise LlmProposalError(f"unknown backend '{backend}' (ollama|openrouter|meta)")
     if not isinstance(text, str) or not text.strip():
         raise LlmProposalError("model returned an empty response")
     return text
@@ -448,6 +480,8 @@ def default_model(backend: str) -> str:
     """Small instruct model per backend (overridable via --model)."""
     if backend == "openrouter":
         return DEFAULT_OPENROUTER_MODEL
+    if backend == "meta":
+        return DEFAULT_META_MODEL
     return DEFAULT_OLLAMA_MODEL
 
 

@@ -223,6 +223,33 @@ class TestVariableSiteMining:
         assert calls["n"] == 2
 
 
+class TestMetaBackend:
+    def test_meta_generate_text_uses_meta_api(self, monkeypatch):
+        seen = {}
+
+        def _fake_post(url, payload, timeout, headers=None):
+            seen["url"] = url
+            seen["payload"] = payload
+            seen["auth_ok"] = bool(headers and headers.get("Authorization", "").startswith("Bearer "))
+            return {"choices": [{"message": {"content": "hello"}}]}
+
+        monkeypatch.setenv("MODEL_API_KEY", "test-dummy-key")
+        monkeypatch.setattr(gh.llm_harness, "_post_json", _fake_post)
+        out = gh.llm_harness.generate_text("meta", None, "prompt?", 5.0)
+        assert out == "hello"
+        assert seen["url"] == gh.llm_harness.META_URL
+        assert seen["payload"]["model"] == "muse-ember-1.1"
+        assert seen["auth_ok"]
+        assert gh.llm_harness.default_model("meta") == "muse-ember-1.1"
+
+    def test_meta_backend_without_key_is_unreachable(self, monkeypatch):
+        monkeypatch.delenv("META_API_KEY", raising=False)
+        monkeypatch.delenv("MODEL_API_KEY", raising=False)
+        import pytest as _pt
+        with _pt.raises(gh.llm_harness.LlmBackendUnreachable):
+            gh.llm_harness.generate_text("meta", None, "p", 1.0)
+
+
 class TestChunkedResume:
     def test_limit_offset_and_skip_existing(self, tmp_path, monkeypatch,
                                             capsys):

@@ -788,7 +788,7 @@ def main(argv: list[str] | None = None) -> None:
                         metavar="FILE::FUNC",
                         help="Explicit target (repeatable).")
     parser.add_argument("--harness-dir", default=None)
-    parser.add_argument("--backend", choices=["ollama", "openrouter"],
+    parser.add_argument("--backend", choices=["ollama", "openrouter", "meta"],
                         default="ollama")
     parser.add_argument("--model", default=None)
     parser.add_argument("--llm-budget", type=int, default=20,
