@@ -57,6 +57,37 @@ class TestCompare:
         assert len(result["failures"]) == 1
         assert "2 -> 5" in result["failures"][0]
 
+    def test_subms_rank_flap_is_advisory_not_failure(self):
+        # 2026-12-21 trend incident: unchanged file flapped
+        # Constant -> Linear on sub-ms fits; that is fit noise, not a
+        # regression. Both fits at n=1000 are < 1ms (520us, ~107us).
+        base = _row(complexity_rank="0",
+                    empirical_big_o="Constant: time = 0.00052 (sec)")
+        cur = _row(complexity_rank="2",
+                   empirical_big_o="Linear: time = -2.3E-05 + 1.3E-07*n (sec)")
+        result = gate_mod.compare([base], [cur])
+        assert result["failures"] == []
+        assert any("suspected flap" in a for a in result["advisories"])
+
+    def test_large_fit_rank_worsening_still_fails(self):
+        base = _row(complexity_rank="2",
+                    empirical_big_o="Linear: time = 0.0001 + 1.0E-07*n (sec)")
+        cur = _row(complexity_rank="5",
+                   empirical_big_o="Quadratic: time = 0.001 + 2.0E-07*n^2 (sec)")
+        result = gate_mod.compare([base], [cur])
+        assert len(result["failures"]) == 1
+        assert "2 -> 5" in result["failures"][0]
+
+    def test_fit_time_parser_shapes(self):
+        f = gate_mod._fit_time_us_at
+        assert f("Constant: time = 0.00052 (sec)") == pytest.approx(520.0)
+        assert f("Linear: time = -2.3E-05 + 1.3E-07*n (sec)") == \
+            pytest.approx(107.0)
+        assert f("Logarithmic: time = -0.0015 + 0.00072*log(n) (sec)") == \
+            pytest.approx((-0.0015 + 0.00072 * 6.907755) * 1e6, rel=1e-3)
+        assert f("Linear") is None
+        assert f("") is None
+
     def test_rank_decrease_is_improvement(self):
         result = gate_mod.compare([_row(complexity_rank="5")], [_row()])
         assert result["failures"] == []
