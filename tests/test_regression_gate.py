@@ -104,11 +104,25 @@ class TestCompare:
         assert "suspect_drift" not in result
         assert "drift_advisories" not in result
 
+    def test_rank_worse_but_fit_not_worse_is_advisory(self):
+        # install_skills shape from the Dec-22 re-seed compare: rank
+        # 2 -> 3 but the new fit is faster at n=1000 (56ms -> 37ms).
+        base = _row(complexity_rank="2", empirical_big_o=
+                    "Linear: time = 0.0033 + 5.3E-05*n (sec)")
+        cur = _row(complexity_rank="3", empirical_big_o=
+                   "Linearithmic: time = -0.00034 + 5.4E-06*n*log(n) (sec)")
+        result = gate_mod.compare([base], [cur])
+        assert result["failures"] == []
+        assert any("did not worsen" in a for a in result["advisories"])
+
     def test_fit_time_parser_shapes(self):
         f = gate_mod._fit_time_us_at
         assert f("Constant: time = 0.00052 (sec)") == pytest.approx(520.0)
         assert f("Linear: time = -2.3E-05 + 1.3E-07*n (sec)") == \
             pytest.approx(107.0)
+        assert f("Linearithmic: time = -0.00039 + 1.8E-06*n*log(n) (sec)") == \
+            pytest.approx((-0.00039 + 1.8e-06 * 1000 * 6.907755) * 1e6,
+                          rel=1e-3)
         assert f("Logarithmic: time = -0.0015 + 0.00072*log(n) (sec)") == \
             pytest.approx((-0.0015 + 0.00072 * 6.907755) * 1e6, rel=1e-3)
         assert f("Linear") is None
@@ -250,3 +264,79 @@ class TestCli:
             gate_mod.main(["--baseline", str(tmp_path / "no.csv"),
                            "--current", str(tmp_path / "no.csv")])
         assert exc.value.code == 2
+
+
+class TestConfirmRank:
+    """--confirm-rank: ABAB re-measure downgrades unconfirmed rank FAILs.
+
+    Fabricated CSVs claim a rank worsening with large-fit evidence (so
+    compare() FAILs); the tmp git repo decides the truth -- identical
+    code must downgrade, a genuine O(n^2) rewrite must stay FAIL.
+    """
+
+    V1 = ("def total(xs):\n"
+          "    t = 0\n"
+          "    for x in xs:\n"
+          "        t += x\n"
+          "    return t\n")
+    V2_SAME = V1 + "# comment-only change\n"
+    V2_QUAD = ("def total(xs):\n"
+               "    t = 0\n"
+               "    for x in xs:\n"
+               "        for y in xs:\n"
+               "            if y == x:\n"
+               "                t += 1\n"
+               "    return t\n")
+
+    def _repo(self, tmp_path, v1, v2):
+        import subprocess
+
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        mod = repo / "mod.py"
+
+        def _git(*a):
+            return subprocess.run(["git", "-C", str(repo), *a],
+                                  capture_output=True, text=True,
+                                  check=True).stdout.strip()
+
+        _git("init", "-q")
+        _git("config", "user.email", "t@t.t")
+        _git("config", "user.name", "t")
+        mod.write_text(v1)
+        _git("add", "mod.py")
+        _git("commit", "-qm", "v1")
+        sha1 = _git("rev-parse", "HEAD")
+        mod.write_text(v2)
+        _git("add", "mod.py")
+        _git("commit", "-qm", "v2")
+        sha2 = _git("rev-parse", "HEAD")
+        return mod, sha1, sha2
+
+    def _run(self, tmp_path, capsys, v2):
+        mod, sha1, sha2 = self._repo(tmp_path, self.V1, v2)
+        base = _write(tmp_path, "base.csv", [_row(
+            file=str(mod), function="total", complexity_rank="2",
+            empirical_big_o="Linear: time = 0.001 + 1.0E-06*n (sec)")],
+            meta={"commit": sha1})
+        cur = _write(tmp_path, "cur.csv", [_row(
+            file=str(mod), function="total", complexity_rank="5",
+            empirical_big_o="Quadratic: time = 0.001 + 2.0E-07*n^2 (sec)")],
+            meta={"commit": sha2})
+        code = 0
+        try:
+            gate_mod.main(["--baseline", base, "--current", cur,
+                           "--confirm-rank"])
+        except SystemExit as exc:
+            code = exc.code or 0
+        return code, capsys.readouterr().out
+
+    def test_identical_code_downgrades(self, tmp_path, capsys):
+        code, out = self._run(tmp_path, capsys, self.V2_SAME)
+        assert code == 0
+        assert "NOT confirmed by ABAB" in out
+
+    def test_genuine_worsening_stays_failure(self, tmp_path, capsys):
+        code, out = self._run(tmp_path, capsys, self.V2_QUAD)
+        assert code == 1
+        assert "complexity rank 2 -> 5" in out
