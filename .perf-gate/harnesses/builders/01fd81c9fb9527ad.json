@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "plain", "value": ["def f():", "    pass", "    pass", "x = 1", "y = 2", "z = 3", "a = 4", "b = 5", "c = 6", "# trailing comment"], "scale": true}, {"type": "ast", "ast_class": "FunctionDef", "body_count": 2}], "kwargs": {}}

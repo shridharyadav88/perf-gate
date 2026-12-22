@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "plain", "value": [], "scale": false}, {"type": "plain", "value": "plain", "scale": false}, {"type": "plain", "value": ["x"], "scale": true}, {"type": "plain", "value": "math", "scale": false}, {"type": "plain", "value": "sqrt", "scale": false}], "kwargs": {}}

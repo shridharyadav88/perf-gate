@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "plain", "value": ["def f():  # function\n", "    pass  # body\n", "    pass  # body\n", "x = 1  # extra\n", "y = 2  # extra\n", "z = 3  # extra\n", "a = 4  # extra\n", "b = 5  # extra\n", "c = 6  # extra\n", "d = 7  # extra\n"], "scale": true}, {"type": "ast", "ast_class": "FunctionDef", "body_count": 2}], "kwargs": {}}

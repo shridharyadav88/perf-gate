@@ -1,0 +1,1 @@
+{"args": [{"type": "path", "suffix": ".py", "lines": "scale", "text": "VALUE = 42\n"}], "kwargs": {"module_name": {"type": "plain", "value": "_target_module", "scale": false}}}

@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "path", "suffix": ".py", "lines": "scale", "text": "def target_func(): return 42\n"}, {"type": "plain", "value": "target_func", "scale": false}], "kwargs": {}}

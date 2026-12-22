@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "path", "suffix": ".py", "lines": "scale", "text": "def target(): return sum(range(1000))\n"}, {"type": "plain", "value": "target", "scale": false}, {"type": "plain", "value": 30.0, "scale": false}], "kwargs": {}}

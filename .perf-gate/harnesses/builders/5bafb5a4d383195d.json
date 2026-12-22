@@ -1,0 +1,1 @@
+{"args": [{"type": "path", "suffix": ".py", "lines": "scale", "text": "from target import target_func; target_func(1, 2); target.target_func(1, 2)\n"}, {"type": "path", "suffix": ".py", "lines": 1, "text": "def target_func(a: int, b: int = 2) -> int: return a + b\n"}, {"type": "plain", "value": "target_func", "scale": false}], "kwargs": {}}

@@ -1,0 +1,1 @@
+{"args": [{"type": "path", "suffix": ".py", "lines": "scale", "text": "def target(a, b=1): pass\n"}, {"type": "plain", "value": "target", "scale": false}], "kwargs": {}}
