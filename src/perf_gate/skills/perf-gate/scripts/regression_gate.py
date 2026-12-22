@@ -3,7 +3,9 @@
 Compares two classified CSVs (baseline vs current -- same frozen schema,
 no new artifact format):
 
-* hard failure (exit 1): a row's complexity rank got worse, or a
+* hard failure (exit 1): a row's complexity rank got worse (unless both
+  fitted times are sub-millisecond at n=1000 -- a suspected fit flap,
+  which advises instead), or a
   (file, function) row is newly tier0/tier2;
 * advisory: wall-clock hotspot movement beyond --margin (timers are noisy
   and CI runners vary -- harden with --strict-time only on a pinned
@@ -27,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import math
 import os
 import sys
 
@@ -37,6 +40,13 @@ except Exception:  # standalone copy without siblings: scope meta unknown
     _provenance_mod = None  # type: ignore[assignment]
 
 DEFAULT_MARGIN = 0.10  # same 10% as confirmation.KEEP_MARGIN
+
+# Rank-flap floor (microseconds at n=1000): when BOTH fitted times are
+# below this, a rank change between runs is timer/fit noise at
+# sub-millisecond scale (2026-12-21 trend: an unchanged file flapped
+# Constant -> Linear on a 0.5ms fit), so it advises instead of failing.
+_FLAP_FLOOR_US = 1000.0
+_FLAP_N = 1000
 
 # Preamble keys that define the measurement scope. A baseline capped at
 # 30 targets compared against an uncapped sweep diffs two different
@@ -113,6 +123,62 @@ def _time_us(row: dict) -> float | None:
         return None
 
 
+def _fit_time_us_at(text: str, n: int = _FLAP_N) -> float | None:
+    """Evaluate a fitted-time equation (``time = a + b*n (sec)``) at *n*.
+
+    Handles the shapes the Big-O lane emits -- constant, ``*n``,
+    ``*log(n)``, ``*n^2``/``*n**2`` terms -- returning microseconds, or
+    ``None`` when the text is not a parseable equation (callers then
+    keep the conservative verdict).
+    """
+    if not text or "=" not in text:
+        return None
+    eq = text.split("=", 1)[1].strip()
+    if eq.endswith("(sec)"):
+        eq = eq[:-5].strip()
+    eq = eq.replace(" ", "")
+    _log = math.log
+    _log_bare = ("log(n)", "+log(n)")
+    _n_bare = ("n", "+n", "-n")
+    _signs = "+-"
+    _exp_markers = "Ee"
+    # Split into signed terms; a +/- right after E/e is an exponent sign,
+    # not a term boundary (e.g. ``1.3E-07*n``).
+    terms = []
+    start = 0
+    for i, ch in enumerate(eq):
+        if ch in _signs and i > start and eq[i - 1] not in _exp_markers:
+            terms.append(eq[start:i])
+            start = i
+    terms.append(eq[start:])
+    total = 0.0
+    for term in terms:
+        if not term or term in _signs:
+            continue
+        try:
+            if "log(n)" in term:
+                if term in _log_bare:
+                    total += _log(n)
+                elif term == "-log(n)":
+                    total -= _log(n)
+                else:
+                    coef = term.replace("log(n)", "").rstrip("*")
+                    total += float(coef) * _log(n)
+            elif "n^2" in term or "n**2" in term:
+                coef = term.replace("n**2", "").replace("n^2", "").rstrip("*")
+                total += (float(coef) if coef and coef not in _signs else 1.0) * n * n
+            elif term.endswith("*n"):
+                coef = term[:-2]
+                total += (float(coef) if coef and coef not in _signs else 1.0) * n
+            elif term in _n_bare:
+                total += float(n) if term != "-n" else -float(n)
+            else:
+                total += float(term)
+        except ValueError:
+            return None
+    return total * 1e6
+
+
 def _fully_unmeasured(row: dict) -> bool:
     """True when both profiler lanes failed (or errored empty) for *row*.
 
@@ -132,6 +198,9 @@ def compare(baseline: list[dict], current: list[dict],
     _actionable = _is_actionable
     _rank_of = _rank
     _time_of = _time_us
+    _fit_us = _fit_time_us_at
+    _flap_floor = _FLAP_FLOOR_US
+    _flap_n = _FLAP_N
     failures: list[str] = []
     advisories: list[str] = []
     improvements: list[str] = []
@@ -166,10 +235,21 @@ def compare(baseline: list[dict], current: list[dict],
                 f"no comparison possible")
             continue
         if old_rank >= 0 and new_rank > old_rank:
-            failures.append(
-                f"{label} complexity rank {old_rank} -> {new_rank} "
-                f"({old.get('empirical_big_o', '?')} -> "
-                f"{new.get('empirical_big_o', '?')})")
+            old_us = _fit_us(old.get("empirical_big_o") or "")
+            new_us = _fit_us(new.get("empirical_big_o") or "")
+            if old_us is not None and new_us is not None \
+                    and max(old_us, new_us) < _flap_floor:
+                advisories.append(
+                    f"{label} complexity rank {old_rank} -> {new_rank} "
+                    f"suspected flap (sub-ms fits at n={_flap_n}: "
+                    f"{old_us:.0f}us -> {new_us:.0f}us; "
+                    f"{old.get('empirical_big_o', '?')} -> "
+                    f"{new.get('empirical_big_o', '?')})")
+            else:
+                failures.append(
+                    f"{label} complexity rank {old_rank} -> {new_rank} "
+                    f"({old.get('empirical_big_o', '?')} -> "
+                    f"{new.get('empirical_big_o', '?')})")
         elif new_rank < old_rank:
             improvements.append(
                 f"{label} complexity rank {old_rank} -> {new_rank}")
