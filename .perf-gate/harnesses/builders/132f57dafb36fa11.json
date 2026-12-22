@@ -1,0 +1,1 @@
+{"args": [{"type": "ast", "ast_class": "Module", "body_count": "scale"}, {"type": "ast", "ast_class": "FunctionDef", "body_count": "scale"}], "kwargs": {}, "return": {"type": "plain", "value": "tuple[frozenset, dict]"}}

@@ -1,0 +1,1 @@
+{"args": [{"type": "path", "suffix": ".py", "lines": "scale", "text": "import sys\nprint('example module')"}], "kwargs": {}}

@@ -1,5 +1,16 @@
 {
  "entries": {
+  "src/perf_gate/skills/perf-gate/scripts/classify_findings.py::classify_rows": {
+   "builder": "builders/167549da3f0489dc.py",
+   "generated_at": "2026-12-22T10:09:21.525507+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "176c43e57bc00cb4bdefc064a9d8629bdfd2ef70",
+   "provenance": "llm",
+   "sha256": "81c7553319308e6f591410989ecf831952903b7fc43b8e4b6cccf848b370ae27",
+   "signature_sha256": "09cc4db088d185a83d54dd5e4ef6fb722261d9c71a836d70da464bef79e2c348",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/accumulator_analysis.py::_loads_after": {
    "approved": true,
    "builder": "builders/acc4d19c7d11e720.json",
@@ -10,6 +21,18 @@
    "provenance": "llm",
    "sha256": "68fea89e59b1026c57ceeafeb10c8f20a19f60439a579cf7946e4991f8d8a813",
    "signature_sha256": "45cad4423f2a00897dc5c537ee8b2887530077838b68c36bcc253084ea8271e7",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/async_sleep_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/683052d57e62f980.json",
+   "generated_at": "2026-12-22T10:09:42.195462+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "135c7f8fd7b5096d506a17bd075ad0748860fc061caebdbd33aea88ecebbce1a",
+   "provenance": "llm",
+   "sha256": "16fc1771ae48ee35fbd19688f39db18c8d757aad503f98faf72e8972e2372cbe",
+   "signature_sha256": "b3f9faba2982103b91f74a52c56ad0fe6f81d2fa23868998b7b472655ce88a0b",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/detectors/async_sleep_analysis.py::_header_nodes": {
@@ -46,6 +69,18 @@
    "provenance": "llm",
    "sha256": "7157bb7e40a0a37c01c7d2fcde21361d48d60c2eb5296ede9d1a7bf164805ae6",
    "signature_sha256": "3a87ba166531947258a79fa043c134f20b1b97502c07d1239ad2c4bbcfefc71a",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/dict_keys_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/60c51647cb885593.json",
+   "generated_at": "2026-12-22T10:10:09.643160+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "82ff329a29bc2cf29f308c9f62e4dbe955184207f47348c3adf0e56ed2c59b8c",
+   "provenance": "llm",
+   "sha256": "1df6045cf4a6f67a14d6557b5a96497558a67e61d4732a761eeeb97922dbe8a0",
+   "signature_sha256": "ab7c557dd9a3bc6e517660b01f03d8e2c91d2999402b2f417e1c7e383bcdd9b2",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/detectors/enumerate_analysis.py::_find_in_function": {
@@ -108,6 +143,29 @@
    "signature_sha256": "82954051450a5f90305adb11628827ec548b10ebbc2398832610a6f2ec668a60",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/enumerate_analysis.py::_span_has_hash": {
+   "builder": "builders/584f93d5fca39c7a.py",
+   "generated_at": "2026-12-22T10:10:11.296854+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "45cc451fabb41576902dfb9f3abd8b7894a455b3",
+   "provenance": "llm",
+   "sha256": "3decb31734b9b2efdd621138c5ac72fbea7fed36084a290a32107474539db2d3",
+   "signature_sha256": "2e952770b8759ba5b43725265ca84376cffda49309bc9fb6d793bbfd62b92be2",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/invariant_hoist_analysis.py::_analyze_loop": {
+   "approved": true,
+   "builder": "builders/6582cd6f565a8d35.json",
+   "generated_at": "2026-12-22T10:10:13.597567+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "9f909a27635e4a765295d2b17b273d34237badcbb1e1394df6f4638aa1bd42f5",
+   "provenance": "llm",
+   "sha256": "3f35ae15605e6960b66413ce0432785e8422fd81dc0ca3d22c555b0feba7c565",
+   "signature_sha256": "12725c4608d80cf9fad85047c129f473e6e8dbb4f6bb4781fa1e69f5d898c945",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/invariant_hoist_analysis.py::_function_bindings": {
    "approved": true,
    "builder": "builders/1b80122b5d2685c0.json",
@@ -142,6 +200,261 @@
    "provenance": "llm",
    "sha256": "f5a6819233ad048d14e481cacc0510b3c939fc939228538dfde1fffaebf49915",
    "signature_sha256": "4922ad2e98ad4597c9faca9163d2ed9ddef8942a4bdbb4e0c0d92062b548750c",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/logging_lazy_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/53104573318f3ff9.json",
+   "generated_at": "2026-12-22T10:10:33.710125+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "2286d45a563e836de98c4ed06d7a15b0cff656f1927ca5609aec9b9ffc74fec5",
+   "provenance": "llm",
+   "sha256": "9633999eb626694d40bfebe9ae58398780de18c2846012bce8fb07b20027d99f",
+   "signature_sha256": "9b95308c6b796097e9c6005003bd13d545f838d430ec7ccf52010cb6ad829950",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/membership_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/c3a3038da44b5e0f.json",
+   "generated_at": "2026-12-22T10:10:37.802885+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "5041e3cdbaf9f81d341fe6d599f331dc385fe7a53936b36963000e51de7ed6b9",
+   "provenance": "llm",
+   "sha256": "1df6045cf4a6f67a14d6557b5a96497558a67e61d4732a761eeeb97922dbe8a0",
+   "signature_sha256": "6cfd35ceee213c001c3cba9a6fa8af75c445482f22e6664b33af73c44c3d61e8",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/perf_comprehension_analysis.py::_loads_after": {
+   "approved": true,
+   "builder": "builders/e1aa07c85ff3b725.json",
+   "generated_at": "2026-12-22T10:10:39.860359+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "baad24da0a16b85eb31f1f76d67d2f8d35b5479b7f517e6e0e0a6a8bf90e5669",
+   "provenance": "llm",
+   "sha256": "68fea89e59b1026c57ceeafeb10c8f20a19f60439a579cf7946e4991f8d8a813",
+   "signature_sha256": "45cad4423f2a00897dc5c537ee8b2887530077838b68c36bcc253084ea8271e7",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/perf_comprehension_analysis.py::_match_loop_nest": {
+   "approved": true,
+   "builder": "builders/cc1d68f820e38921.json",
+   "generated_at": "2026-12-22T10:10:41.828504+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "d508fe3e674a4cf2a564d0d2f0128f8e5093afda48467951295a45d2b6297f67",
+   "provenance": "llm",
+   "sha256": "8db450db009cd0e8ea2707edc19f315c861e429306c9b4bb5e9e91141399fb08",
+   "signature_sha256": "e8f987f60ef53084e3bba2c165ab64323e1a8c7d33d51c918a22909c6478849a",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/re_call_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/2dd766d00bd3fdcf.json",
+   "generated_at": "2026-12-22T10:10:48.941667+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "f73f4e66d7edec14d1dd9fbf34c3be341f7f3bdaedb5f98813398951c1938dd2",
+   "provenance": "llm",
+   "sha256": "94d1df9ff270e55358cfffed5dac15a7828a914064028c6db24003da23f10f95",
+   "signature_sha256": "8ba8c4de2b8746e9aee0f06f503d6599221067eb015c7ba7579583c639a73fc1",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/regex_hoist_analysis.py::find_hoist_candidates_in_function": {
+   "approved": true,
+   "builder": "builders/468a843e25c18de5.json",
+   "generated_at": "2026-12-22T10:10:54.337749+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "d996cbbadedadcc87571dd20baac15043bc98096f4815da9e081c297579840bf",
+   "provenance": "llm",
+   "sha256": "9ae1cbf5916e2389fedc916f65ca36d1f9698ec8786145e6aa57d35a50cb9d22",
+   "signature_sha256": "53f5fed74fac9fbadff26fd81cbd315902be9dec558742cf89605ffdac039d1c",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/rematch_search_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/8329bfed101d2492.json",
+   "generated_at": "2026-12-22T10:11:04.761554+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "a5b1af63bf69254fe5c649e00c03c86c22cb6e8196e9aef2929c629468aeed4d",
+   "provenance": "llm",
+   "sha256": "ae617660a4ebb963ca22f7e262794dfa039273e547e7288b268aaa91cc113a54",
+   "signature_sha256": "69a37496fded2fa1cf4a5d05965a0e00f3c6644e521a1f8b01cd7d843fe20b2d",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/rematch_search_analysis.py::_locally_bound": {
+   "approved": true,
+   "builder": "builders/e29f371f4bd0c971.json",
+   "generated_at": "2026-12-22T10:10:56.394066+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "9cff00796648cacc67c87ccafd641a670daa209f1c6ca17ce3d7ebff87b6ab4e",
+   "provenance": "llm",
+   "sha256": "41dd7343dce0cbcabcdb9f59fd37779fd37f506522e5ab974735ee82f5965b0d",
+   "signature_sha256": "41daa75b050df7afd7b4e3f675a9efe5b00f1dc191a248583df3a53a4d2e9107",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/sorted_minmax_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/5ed5b9c33c45fa83.json",
+   "generated_at": "2026-12-22T10:11:14.932924+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "c6e7007255bb47996afb71defad03d23da942de4666deab56d647b83be660df0",
+   "provenance": "llm",
+   "sha256": "a4eb7395b04ac0a349c5e214e3fffe72ed0bc0dd907bbc86840228c81f57f5d6",
+   "signature_sha256": "9e54238c94294612ea1b4c02cdab9ef24895c626e975a4181b986189267ee754",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/static_audit.py::_collect_re_bindings": {
+   "approved": true,
+   "builder": "builders/132f57dafb36fa11.json",
+   "generated_at": "2026-12-22T10:11:21.692777+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "b19f1ed22d05db14a155a80951e69ecf328de0f47c4c3cdee6d6c6bb58a5ed64",
+   "provenance": "llm",
+   "sha256": "b027f261acfb50ed7bec476fba97051957e20ff10f4a586aae498c59124e8c34",
+   "signature_sha256": "010de509ef9cf15823b090d87964407894a43533c5d9f6b2941fa70ad7d1f0d8",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/try_hoist_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/c5474adb3f9ccc9e.json",
+   "generated_at": "2026-12-22T10:11:23.683030+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "e28810ff32137dd1bfb061c15c2ecb1b6f161710e7e9f3c1ac9b8ec0ac71e97f",
+   "provenance": "llm",
+   "sha256": "1df6045cf4a6f67a14d6557b5a96497558a67e61d4732a761eeeb97922dbe8a0",
+   "signature_sha256": "c7e6be73c222d26070d6a102334d2e063f00aca119e31b1273de40b133d62e73",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/generate_baseline_csv.py::coverage_summary": {
+   "builder": "builders/fdf7d90b4d668c0f.py",
+   "generated_at": "2026-12-22T10:11:30.860989+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "a14ae5692ee97d923caf1a705c22e2176950694e",
+   "provenance": "llm",
+   "sha256": "eb7561a646a400ed31f83a550420af2a51d5adeec2067aa57710f572cebdd9fe",
+   "signature_sha256": "61caa839110bd0c9abfb56b60095eacb5e027f9353c809c25c00e98ab3c50dc4",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/generate_baseline_csv.py::sort_rows": {
+   "builder": "builders/652d6ce694123286.py",
+   "generated_at": "2026-12-22T10:11:36.352689+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "10996f0d289894f15db5168014aa539cbc5a5ce6",
+   "provenance": "llm",
+   "sha256": "96d814e4ab3036a0e4d39396b3405d70f0b36383b505aa977fae0c1b5e6b85a9",
+   "signature_sha256": "22d4c9bc9e61be03f4272507f2fc00dcec66c1f39881416335ab7c3d9de8f372",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/generate_harnesses.py::classify_shape": {
+   "approved": true,
+   "builder": "builders/004021868bea3070.json",
+   "generated_at": "2026-12-22T10:11:39.228507+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "7ec4e653ddd4b666300b6e6024e4c5506d70f2d535d846816015cc933195addb",
+   "provenance": "llm",
+   "sha256": "41dd7343dce0cbcabcdb9f59fd37779fd37f506522e5ab974735ee82f5965b0d",
+   "signature_sha256": "87869de298f957e64897287d4f86e740b16a41f8d55d06854d156cb3e0f96d74",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/llm_harness.py::_sized_total": {
+   "builder": "builders/44fe836619ab2541.py",
+   "generated_at": "2026-12-22T10:12:54.197709+00:00",
+   "kind": "tierA",
+   "model": "",
+   "prompt_sha": "",
+   "provenance": "mined",
+   "sha256": "b25c3debfdfde74935ab6857a15350d9f4958a572f595c228f6d4e34c49c33af",
+   "signature_sha256": "7e0f85c7557474218232d409f5b25e74b3240535a406e4f538bd9fddfecb8464",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/pr_gate.py::verdict": {
+   "builder": "builders/733f6a41d1c1684d.py",
+   "generated_at": "2026-12-22T10:13:21.566114+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "a9ed0c550b6e52b6c7906b15c9d3fc39043831cd",
+   "provenance": "llm",
+   "sha256": "d082ec76618a470bb827ee6a0e4099918b7cfbf8c417037584b5c3039ad351ca",
+   "signature_sha256": "98396409df2dccdf1fb28da1d7f194eca5afba008ab414d26183aa585f378478",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/profilers/run_big_o.py::load_module": {
+   "approved": true,
+   "builder": "builders/8b57a09c77c71baa.json",
+   "generated_at": "2026-12-22T10:13:35.310215+00:00",
+   "kind": "tierB",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "950fed6436f7643557e550bac726ea8c5b5bfd600c74ba6976c62b43fde62928",
+   "provenance": "llm",
+   "sha256": "b2775621b5063d3a8c9f8032f9e2b03c5f9c4db1e40f27a72650bf8c61002cfc",
+   "signature_sha256": "41f919257cf69628408e80852920f2c772379aa9235d669c104027d7ca55980b",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/profilers/target_resolution.py::resolve_targets": {
+   "builder": "builders/8f0846a6dc7f29c0.py",
+   "generated_at": "2026-12-22T10:14:19.498721+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "f5d25209a00dd12dac61f07e927cb4100f98babc",
+   "provenance": "llm",
+   "sha256": "97a1d3dc9b59288b96d2a16afd48ad0fd7da560e45be8b51d7f4b83acd3156ff",
+   "signature_sha256": "e394c0f0b1071092d130afac1bc5cc128306be020bd9494f36f2f38df88653f8",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/provenance.py::check_compatible": {
+   "builder": "builders/c19f3b43ddd309da.py",
+   "generated_at": "2026-12-22T10:14:26.523311+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "279a0d8996f48b6117a7b9644a82452597bbab25",
+   "provenance": "llm",
+   "sha256": "a024214b9693fad2fa4b811f8d43410e7ebfce5673e72414946fc4b14067a8be",
+   "signature_sha256": "6361cbe695deb3509c1933d8356a1f986ec9e096a11dab995b017d2e36ce2db8",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/regression_gate.py::_rank_failure_keys": {
+   "builder": "builders/caed5e74760df507.py",
+   "generated_at": "2026-12-22T10:14:28.423119+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "52bcd77496eb9e230f093372472645f72e894c8b",
+   "provenance": "llm",
+   "sha256": "78c5d313038184cdcbdfd1ff28ad260e1771b6a434ef8025c150004614c46fe1",
+   "signature_sha256": "9d542b2968cf63b3197ebe89e7baaca3ccc86afacb72df356e8906b2142b857b",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/tier1_propose.py::apply_unified_diff": {
+   "builder": "builders/7fa7515e9a90b758.py",
+   "generated_at": "2026-12-22T10:14:56.437401+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "553c3f14374d551629389060b4c8b50236973bdc",
+   "provenance": "llm",
+   "sha256": "18499c5d462565755f84902f58132f677ab1a0394f10f317099b7b516a51d5a8",
+   "signature_sha256": "2e42812ad3fa6a52191d3973ac3d6d42606f4e095e5b8f5c51eaa20dfdd48f1e",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/tier1_propose.py::generate_diff": {
+   "builder": "builders/269123a2cde1d604.py",
+   "generated_at": "2026-12-22T10:14:46.811838+00:00",
+   "kind": "tierA",
+   "model": "anthropic/claude-haiku-4.5",
+   "prompt_sha": "8036fc427731c19f203aa9c35b3c95fd104957c8",
+   "provenance": "llm",
+   "sha256": "b7e4431afb91c2cfef82a4e57d1ba1aa6bd022c711752699957a34c96a528509",
+   "signature_sha256": "71ce6c5ebf73a4aeb0d810e1910d297f65d48af5959047fff565d3816081a518",
    "validator_version": 1
   }
  },
