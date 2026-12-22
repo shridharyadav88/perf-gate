@@ -409,3 +409,71 @@ class TestExecuteProfiledRobustness:
 
         with pytest.raises(ValueError, match='CLI command'):
             _big_o_mod._build_adapter(FakeCommand())
+
+
+class TestAdapterSynthesisFills:
+    """P1 coverage fills (2026-12-21 trend): generic annotations and
+    ``ast.AST`` params must synthesize plausible shapes instead of
+    ``0``/``range``/probe-ints. This file uses ``from __future__ import
+    annotations``, so local defs exercise the string-annotation paths."""
+
+    def _first_ok_adapter(self, func):
+        for adapter, _desc in _big_o_mod._build_adapter(func):
+            try:
+                adapter([0, 1, 2, 3, 4])
+                return adapter
+            except Exception:
+                continue
+        raise AssertionError("no adapter candidate ran cleanly")
+
+    def test_list_str_scales_as_strings(self):
+        seen = []
+
+        def f(argv: list[str]):
+            seen.append(list(argv))
+            return len(argv)
+
+        adapter = self._first_ok_adapter(f)
+        assert adapter([0, 1, 2, 3, 4]) == 5
+        assert seen[-1] == ["x"] * 5
+
+    def test_ast_ann_scales_as_real_tree(self):
+        import ast
+
+        seen = []
+
+        def f(node: ast.AST):
+            seen.append(node)
+            return len(list(ast.walk(node)))
+
+        adapter = self._first_ok_adapter(f)
+        assert adapter([0, 1, 2, 3, 4]) > 5
+        assert isinstance(seen[-1], ast.AST)
+        assert len(seen[-1].body) == 5
+
+    def test_fixed_list_str_param_is_list_of_str(self):
+        seen = []
+
+        def f(argv: list[str], items: list):
+            seen.append(argv)
+            return len(items)
+
+        # Both params are scalable-annotated, so candidates include both
+        # scale positions; the fixed-argv shape is the one scaling items.
+        for adapter, _desc in _big_o_mod._build_adapter(f):
+            try:
+                adapter([0, 1, 2])
+            except Exception:
+                continue
+        assert ["x"] in seen
+
+    def test_fixed_path_param_is_path(self):
+        seen = []
+
+        def f(p: Path, items: list):
+            seen.append(p)
+            return len(items)
+
+        adapter = self._first_ok_adapter(f)
+        adapter([0, 1, 2])
+        assert isinstance(seen[-1], Path)
