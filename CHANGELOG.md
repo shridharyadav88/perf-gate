@@ -18,6 +18,10 @@
   sub-millisecond fits advise as suspected flaps instead of failing;
   uniform hotspot drift across ≥20 rows collapses to one SUSPECT-DRIFT
   summary with per-row lines preserved.
+- Optional `--confirm-rank` in `regression_gate.py` (#10): ABAB
+  re-measures each rank-worsening failure against the baseline-preamble
+  commit; unconfirmed worsenings downgrade to advisory instead of
+  blocking.
 
 ## 0.2.0 — 2026-12-16
 

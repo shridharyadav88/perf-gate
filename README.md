@@ -10,7 +10,8 @@ and this tool will never claim otherwise.
 
 - **Diff-scoped PR gate** — `pr_gate.py --base <sha>`: touched functions
   profiled on both sides (base in an isolated worktree); rank worsening
-  (except sub-millisecond fit flaps, which advise) and newly-introduced
+  (except sub-millisecond fit flaps and rank worsenings an ABAB
+  re-measure does not confirm, which advise) and newly-introduced
   tier0 fail, drift advises as one SUSPECT-DRIFT summary when it piles
   up uniformly, unmeasurable targets skip
 - **Empirical Big-O curve fitting** via `big-O`, **line hotspots** via
