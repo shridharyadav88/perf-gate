@@ -223,6 +223,35 @@ class TestVariableSiteMining:
         assert calls["n"] == 2
 
 
+class TestChunkedResume:
+    def test_limit_offset_and_skip_existing(self, tmp_path, monkeypatch,
+                                            capsys):
+        repo = _repo(tmp_path)
+        calls = []
+
+        def _fake(repo_, fp, fn, *a):
+            calls.append((fp, fn))
+            return {"status": "skipped", "kind": "", "provenance": ""}
+
+        monkeypatch.setattr(gh, "generate_for_target", _fake)
+        spec = f"{repo / 'mod.py'}::total_items"
+        gh.main(["--repo", str(repo), "--target", spec,
+                 "--target", f"{repo / 'mod.py'}::total_plan",
+                 "--limit", "1"])
+        assert len(calls) == 1
+        calls.clear()
+        # Pre-seed a manifest entry for total_items -> skipped cheaply.
+        (repo / ".perf-gate" / "harnesses").mkdir(parents=True)
+        key = gh.harness_store.entry_key(repo, str(repo / "mod.py"),
+                                         "total_items")
+        (repo / ".perf-gate" / "harnesses" / "manifest.json").write_text(
+            json.dumps({"schema_version": 1, "entries": {key: {}}}))
+        gh.main(["--repo", str(repo), "--target", spec,
+                 "--target", f"{repo / 'mod.py'}::total_plan"])
+        assert [fn for _fp, fn in calls] == ["total_plan"]
+        assert "already-harnessed" in capsys.readouterr().out
+
+
 class TestEndToEndReplay:
     def test_generated_harness_measures_offline(self, tmp_path):
         repo = _repo(tmp_path)

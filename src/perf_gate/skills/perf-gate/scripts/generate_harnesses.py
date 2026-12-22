@@ -800,6 +800,11 @@ def main(argv: list[str] | None = None) -> None:
                         metavar="SIDECAR",
                         help="Scan .inputs.json sidecar (repeatable, "
                         "newest first) for bad-fit auto-disable.")
+    parser.add_argument("--limit", type=int, default=0,
+                        help="process at most N targets (0 = all); "
+                        "combine with --offset for resumable chunks")
+    parser.add_argument("--offset", type=int, default=0,
+                        help="skip the first N targets")
     args = parser.parse_args(argv)
 
     targets: list[tuple[str, str]] = []
@@ -810,13 +815,31 @@ def main(argv: list[str] | None = None) -> None:
         targets.append((f, fn))
     if not targets:
         parser.error("no targets: pass --from-baseline or --target")
+    if args.offset:
+        targets = targets[args.offset:]
+    if args.limit:
+        targets = targets[:args.limit]
     harness_dir = Path(args.harness_dir) if args.harness_dir else (
         Path(args.repo) / harness_store.HARNESS_DIRNAME)
+    _existing = set()
+    _manifest_path = harness_dir / harness_store.MANIFEST_NAME
+    if _manifest_path.is_file():
+        try:
+            _existing = set(json.loads(
+                _manifest_path.read_text()).get("entries", {}))
+        except ValueError:
+            _existing = set()
     counts = _refusal_counts(args.refusals)
     budget = {"remaining": args.llm_budget}
     generated = skipped = 0
     _gen_one = generate_for_target
+    _entry_key = harness_store.entry_key
+    _repo_path = Path(args.repo)
     for file_path, func_name in targets:
+        if _entry_key(_repo_path, file_path, func_name) in _existing:
+            print(f"skipped: already-harnessed: {file_path}::{func_name} ()")
+            skipped += 1
+            continue
         rec = _gen_one(
             args.repo, file_path, func_name, harness_dir, args.backend,
             args.model, args.timeout, args.approve, budget, counts)
