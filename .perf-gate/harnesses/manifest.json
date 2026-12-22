@@ -48,6 +48,18 @@
    "signature_sha256": "3a87ba166531947258a79fa043c134f20b1b97502c07d1239ad2c4bbcfefc71a",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/enumerate_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/d0192d364f6e0e6c.json",
+   "generated_at": "2026-12-22T09:03:59.762579+00:00",
+   "kind": "tierB",
+   "model": "coder-7b-q6k:latest",
+   "prompt_sha": "25f2753cd546761f0d2b3bdf20f8b32200c5d7105ad773fd554a97e042b9859a",
+   "provenance": "llm",
+   "sha256": "9a9f22bd1a9c3af305de01c5b624363ea72ef3e7d6dc5a796db539e89cad2542",
+   "signature_sha256": "bfa5de010780a5d23a5d2dd4a86d46fc2be4a34a3151c7b03102a9ae5f5e71af",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/enumerate_analysis.py::_fresh_value_name": {
    "approved": true,
    "builder": "builders/e3664bbf4f7380be.json",
@@ -118,6 +130,18 @@
    "provenance": "llm",
    "sha256": "b065c9f26383b6b894b85c1fb54e1119b8538f515a9974e97858f8e3d2dbe2a3",
    "signature_sha256": "fa0b07e0b7dd4862ac872314f7933cf60302812840a4343afa169ea062879827",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/list_cast_analysis.py::_find_in_function": {
+   "approved": true,
+   "builder": "builders/096237f284f5214b.json",
+   "generated_at": "2026-12-22T09:11:39.483883+00:00",
+   "kind": "tierB",
+   "model": "coder-7b-q6k:latest",
+   "prompt_sha": "a985dc3d0aa7407c40ef9ab5e71eb721680a1cca3cfe39dbffe0f30898949e5e",
+   "provenance": "llm",
+   "sha256": "f5a6819233ad048d14e481cacc0510b3c939fc939228538dfde1fffaebf49915",
+   "signature_sha256": "4922ad2e98ad4597c9faca9163d2ed9ddef8942a4bdbb4e0c0d92062b548750c",
    "validator_version": 1
   }
  },
