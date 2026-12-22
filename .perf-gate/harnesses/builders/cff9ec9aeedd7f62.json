@@ -1,0 +1,1 @@
+{"args": [{"type": "ast", "ast_class": "FunctionDef", "body_count": "scale"}, {"type": "plain", "value": "[str]", "scale": true}, {"type": "plain", "value": "frozenset()"}], "kwargs": {}}
