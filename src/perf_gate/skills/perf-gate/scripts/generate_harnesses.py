@@ -330,6 +330,143 @@ def _refusal_counts(sidecar_paths: list[str]) -> dict:
     return streaks
 
 
+def _pick_ollama_model(names: list[str]) -> str:
+    """Choose an installed Ollama model: the shipped default if present,
+    else the first coder/qwen non-embedding model, else the default."""
+    _default = llm_harness.default_model("ollama")
+    if _default in names:
+        return _default
+    _embed_tokens = ("embed", "bge", "nomic")
+    for name in names:
+        low = name.lower()
+        if any(tok in low for tok in _embed_tokens):
+            continue
+        if "coder" in low or "qwen" in low:
+            return name
+    for name in names:
+        if not any(tok in name.lower() for tok in _embed_tokens):
+            return name
+    return _default
+
+
+_RESOLVED_MODEL: dict = {}
+
+
+def _resolve_model(backend: str, model) -> str:
+    """Explicit model wins; Ollama resolves against installed models
+    (a wrong default name 404s every call)."""
+    if model:
+        return model
+    if backend != "ollama":
+        return llm_harness.default_model(backend)
+    if "ollama" in _RESOLVED_MODEL:
+        return _RESOLVED_MODEL["ollama"]
+    resolved = llm_harness.default_model("ollama")
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen(
+                f"{llm_harness.ollama_host()}/api/tags", timeout=5) as resp:
+            tags = json.loads(resp.read())
+        names = [m.get("name", "") for m in tags.get("models", [])]
+        resolved = _pick_ollama_model(names)
+    except Exception:
+        pass
+    _RESOLVED_MODEL["ollama"] = resolved
+    return resolved
+
+
+def _probe_errors(target_func) -> str:
+    """Deterministic probe-search failures, fed to the LLM prompt."""
+    _build = run_big_o._build_adapter
+    errs = []
+    for cand, desc in _build(target_func):
+        try:
+            cand([0, 1, 2, 3, 4])
+        except Exception as exc:
+            errs.append(f"{desc}: {type(exc).__name__}: {str(exc)[:100]}")
+        if len(errs) >= 4:
+            break
+    return "; ".join(errs)
+
+
+def _llm_tierA(file_path: str, func_name: str, target_func, backend: str,
+               model, timeout: float) -> dict:
+    """propose_and_validate with one error-feedback retry."""
+    _lh = llm_harness
+    _propose = _lh.propose_and_validate
+    _Needs = _lh.LlmNeedsResource
+    _PropErr = _lh.LlmProposalError
+    feedback = _probe_errors(target_func)
+    last_exc = None
+    for _attempt in range(2):
+        try:
+            return _propose(file_path, func_name, feedback, backend=backend,
+                            model=model, timeout=timeout, cache={},
+                            cache_path=None)
+        except _Needs:
+            raise
+        except _PropErr as exc:
+            last_exc = exc
+            feedback = f"{feedback}; previous proposal rejected: {exc}"
+    raise last_exc
+
+
+def _collect_examples(path, wanted: set, classes: dict, _parse, _unparse,
+                      _ast_mod) -> None:
+    try:
+        tree = _parse(Path(path).read_text())
+    except Exception:
+        return
+    for node in _ast_mod.walk(tree):
+        if isinstance(node, _ast_mod.Call) \
+                and isinstance(node.func, _ast_mod.Name) \
+                and node.func.id in wanted:
+            examples = classes[node.func.id]["examples"]
+            if len(examples) < 2:
+                examples.append(_unparse(node)[:200])
+
+
+def _constructor_evidence(repo: str, target_module) -> dict:
+    """Dataclasses defined in the target module + real constructions.
+
+    Returns {class_name: {"fields": [...], "examples": [<src>, ...]}} —
+    fed into Tier-B prompts so the model names real classes/fields
+    instead of guessing.
+    """
+    import dataclasses
+
+    _walk_files = mine_callsites._iter_repo_files
+    _parse = ast.parse
+    _unparse = ast.unparse
+    _ast_mod = ast
+    _collect = _collect_examples
+    classes: dict[str, dict] = {}
+    for name in dir(target_module):
+        obj = getattr(target_module, name, None)
+        if isinstance(obj, type) and dataclasses.is_dataclass(obj) \
+                and getattr(obj, "__module__", None) == target_module.__name__:
+            classes[name] = {"fields": [f.name for f in
+                                        dataclasses.fields(obj)],
+                             "examples": []}
+    if not classes:
+        return classes
+    wanted = set(classes)
+    for path in _walk_files(repo):
+        _collect(path, wanted, classes, _parse, _unparse, _ast_mod)
+    return classes
+
+
+def _evidence_block(evidence: dict) -> str:
+    if not evidence:
+        return ""
+    lines = ["Classes defined in the target module (use these names):"]
+    for name, info in sorted(evidence.items()):
+        lines.append(f"- {name}: fields={info['fields']} "
+                     f"examples={info['examples']}")
+    return "\n".join(lines) + "\n"
+
+
 def generate_for_target(repo: str, file_path: str, func_name: str,
                         harness_dir: Path, backend: str, model,
                         timeout: float, approve: bool, budget: dict,
@@ -398,31 +535,47 @@ def generate_for_target(repo: str, file_path: str, func_name: str,
     # 2) LLM fallback (budget-gated).
     if payload is None and budget.get("remaining", 0) > 0:
         budget["remaining"] -= 1
+        resolved_model = _resolve_model(backend, model)
+        _lh = llm_harness
+        _extract = _extract_json
+        _smokeB2 = _generation_smoke_tierB
+        _gen_text = _lh.generate_text
         try:
             if shape in _tierb_shapes:
                 func_src, sig_desc = llm_harness.extract_function_source(
                     file_path, func_name)
+                evidence = _evidence_block(
+                    _constructor_evidence(repo, module))
                 prompt = (f"Function:\n{func_src}\nSignature: {sig_desc}\n"
-                          + SPEC_PROMPT_HINT)
-                text = llm_harness.generate_text(
-                    backend, model or llm_harness.default_model(backend),
-                    prompt, timeout, llm_harness.DEFAULT_MAX_TOKENS)
-                spec = _extract_json(text)
-                if spec is None:
-                    raise ValueError("no spec JSON in model reply")
-                _generation_smoke_tierB(spec, module, target_func)
+                          + evidence + SPEC_PROMPT_HINT)
+                last_err = None
+                for _attempt in range(2):
+                    text = _gen_text(
+                        backend, resolved_model, prompt, timeout,
+                        _lh.DEFAULT_MAX_TOKENS)
+                    spec = _extract(text)
+                    if spec is None:
+                        last_err = ValueError("no spec JSON in model reply")
+                        prompt += "\nPrevious reply had no valid JSON spec."
+                        continue
+                    try:
+                        _smokeB2(spec, module, target_func)
+                        break
+                    except Exception as exc:
+                        last_err = exc
+                        prompt += f"\nPrevious spec rejected: {exc}"
+                else:
+                    raise last_err if last_err else ValueError("spec failed")
                 payload = json.dumps(spec).encode()
                 kind, provenance = "tierB", "llm"
-                model_used = model or llm_harness.default_model(backend)
+                model_used = resolved_model
                 prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
             else:
-                outcome = llm_harness.propose_and_validate(
-                    file_path, func_name, "harness generation",
-                    backend=backend, model=model, timeout=timeout,
-                    cache={}, cache_path=None)
+                outcome = _llm_tierA(file_path, func_name, target_func,
+                                     backend, resolved_model, timeout)
                 payload = outcome["code"].encode()
                 kind, provenance = "tierA", "llm"
-                model_used = outcome.get("model", "")
+                model_used = outcome.get("model", "") or resolved_model
                 prompt_sha = outcome.get("prompt_sha", "")
         except llm_harness.LlmNeedsResource as exc:
             record["status"] = f"needs-resource: {str(exc)[:120]}"
