@@ -31,6 +31,11 @@ from profilers import (
     target_resolution,  # noqa: E402
 )
 
+try:
+    import harness_store as _harness_store_mod  # noqa: E402
+except Exception:  # standalone copy without the harness store: probe-only
+    _harness_store_mod = None  # type: ignore[assignment]
+
 FIELDNAMES = [
     "rank",
     "severity",
@@ -52,7 +57,8 @@ def _input_record(file_path: str, func_name: str, probe_log: dict | None) -> dic
     """One sidecar entry describing how a row's Big-O input was produced."""
     record = {"file": file_path, "function": func_name, "provenance": None,
               "shape_desc": "", "min_n": 0, "max_n": 0, "n_measures": 0,
-              "residuals": None}
+              "residuals": None, "harness_refused": None,
+              "harness_manifest_sha": None}
     if probe_log:
         record.update({k: probe_log.get(k, record[k]) for k in record if k in probe_log})
         record["provenance"] = probe_log.get("provenance")
@@ -72,8 +78,12 @@ def _profile_big_o_field(
     """
     def _record(probe_log):
         if input_records is not None:
-            input_records.append(_input_record(file_path, func_name, probe_log))
+            merged = dict(probe_log or {})
+            merged.update(harness_meta)
+            input_records.append(
+                _input_record(file_path, func_name, merged or None))
 
+    harness_meta: dict = {}
     if file_path not in module_cache:
         try:
             module_cache[file_path] = run_big_o.load_module(file_path)
@@ -95,6 +105,67 @@ def _profile_big_o_field(
             "empirical_big_o": "", "complexity_rank": severity.UNKNOWN_RANK,
             "big_o_error": f"Function '{func_name}' not found in '{file_path}'.",
         }
+
+    # Saved-harness lane (opt-in via committed .perf-gate/harnesses/ +
+    # trust gate): verified builder/spec supplies the adapter; any
+    # refusal or bad fit falls through to the probe search below.
+    if _harness_store_mod is not None and not getattr(args, "no_harnesses", False):
+        h_adapter = None
+        try:
+            h_adapter, _h_desc, h_sha = _harness_store_mod.adapter_for(
+                file_path, func_name, module, target_func,
+                harness_dir=getattr(args, "harness_dir", None),
+                trusted=getattr(args, "trust_harnesses", False))
+            if h_adapter is not None and h_sha:
+                harness_meta["harness_manifest_sha"] = h_sha
+        except _harness_store_mod.HarnessRefused as exc:
+            harness_meta["harness_refused"] = str(exc)
+        except Exception as exc:  # harness bugs never poison the row
+            harness_meta["harness_refused"] = f"harness-error: {exc}"
+        if h_adapter is not None:
+            try:
+                _ratio = _harness_store_mod.time_ratio(h_adapter)
+            except Exception:
+                _ratio = None
+            _prev_prov = getattr(target_func, "__big_o_provenance__", None)
+            h_best = h_rank = h_rank2 = None
+            h_log: dict = {}
+            try:
+                target_func.__big_o_provenance__ = "harness"
+                h_best, _h_fit = run_big_o.profile_big_o(
+                    target_func, min_n=args.min_n, max_n=args.max_n,
+                    n_measures=args.n_measures, n_timings=args.n_timings,
+                    n_repeats=args.n_repeats,
+                    timeout=getattr(args, "timeout", None), probe_log=h_log,
+                    adapter=h_adapter)
+                h_rank = severity.complexity_rank(h_best)
+                h_best2, _h_fit2 = run_big_o.profile_big_o(
+                    target_func, min_n=args.min_n * 2, max_n=args.max_n,
+                    n_measures=args.n_measures, n_timings=args.n_timings,
+                    n_repeats=args.n_repeats,
+                    timeout=getattr(args, "timeout", None), probe_log={},
+                    adapter=h_adapter)
+                h_rank2 = severity.complexity_rank(h_best2)
+            except Exception as exc:
+                harness_meta["harness_refused"] = f"harness-error: {exc}"
+                h_adapter = None
+            finally:
+                if _prev_prov is None:
+                    try:
+                        del target_func.__big_o_provenance__
+                    except AttributeError:
+                        pass
+                else:
+                    target_func.__big_o_provenance__ = _prev_prov
+            if h_adapter is not None:
+                _consistent = _harness_store_mod.fits_consistent(h_rank, h_rank2)
+                _flat = _ratio is not None and _ratio < 1.05
+                if not _consistent or (_flat and h_best != "Constant"):
+                    harness_meta["harness_refused"] = "bad-fit"
+                else:
+                    _record(h_log)
+                    return {"empirical_big_o": h_best,
+                            "complexity_rank": h_rank, "big_o_error": ""}
 
     probe_log: dict = {}
     try:
@@ -437,6 +508,21 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--llm-cache", default=None,
         help="JSON response-cache path shared by LLM proposals (default: none).",
+    )
+    parser.add_argument(
+        "--harness-dir", default=None,
+        help="Saved-harness directory override (default: auto-discover "
+        ".perf-gate/harnesses/ at the target repo root when present).",
+    )
+    parser.add_argument(
+        "--no-harnesses", action="store_true",
+        help="Disable saved-harness replay entirely (probe search only).",
+    )
+    parser.add_argument(
+        "--trust-harnesses", action="store_true",
+        help="Trust committed .perf-gate/harnesses/ builders/specs for "
+        "replay (required for both tiers; Tier B also needs per-entry "
+        "approved:true). Equivalent env: PERF_GATE_TRUST_HARNESSES=1.",
     )
     args = parser.parse_args(argv)
 
