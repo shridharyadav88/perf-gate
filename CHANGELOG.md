@@ -10,6 +10,14 @@
 - Seeded-regression benchmark deflake: rank seed uses Python-level loops
   on both sides so the O(n²) worsening survives curve fitting on fast
   machines.
+- Coverage fixes from the 2026-12-21 weekly-trend post-mortem (#6–#9):
+  the module loader now registers plain-loaded targets in `sys.modules`
+  before exec (dataclass-bearing modules no longer crash both lanes at
+  load); synthesis fills match annotated shapes (`list[str]` as strings,
+  `ast.AST` params as scaled trees, `Path` params); rank changes between
+  sub-millisecond fits advise as suspected flaps instead of failing;
+  uniform hotspot drift across ≥20 rows collapses to one SUSPECT-DRIFT
+  summary with per-row lines preserved.
 
 ## 0.2.0 — 2026-12-16
 

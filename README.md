@@ -10,7 +10,9 @@ and this tool will never claim otherwise.
 
 - **Diff-scoped PR gate** — `pr_gate.py --base <sha>`: touched functions
   profiled on both sides (base in an isolated worktree); rank worsening
-  and newly-introduced tier0 fail, drift advises, unmeasurable targets skip
+  (except sub-millisecond fit flaps, which advise) and newly-introduced
+  tier0 fail, drift advises as one SUSPECT-DRIFT summary when it piles
+  up uniformly, unmeasurable targets skip
 - **Empirical Big-O curve fitting** via `big-O`, **line hotspots** via
   `line_profiler`, **measured heat lane** via cProfile share ranking
 - **Mechanical tier0 fixes** — 19 deterministic tiers applied by
@@ -42,8 +44,8 @@ and this tool will never claim otherwise.
   synthesis fallback is opt-in (`--llm-harness`)
 
 Current release: **0.2.0** — see [CHANGELOG.md](CHANGELOG.md).
-(`main` additionally carries the `double_scan` detector, PR #5, slated
-for the next release.)
+(`main` additionally carries the `double_scan` detector and the
+weekly-trend coverage fixes, PRs #5–#9, slated for the next release.)
 
 - **Empirical Big-O curve fitting** via `big-O`
 - **Line-by-line operation profiling** via `line_profiler`
