@@ -139,6 +139,7 @@ def _profile_big_o_field(
                     timeout=getattr(args, "timeout", None), probe_log=h_log,
                     adapter=h_adapter)
                 h_rank = severity.complexity_rank(h_best)
+                h_rank2 = h_rank
                 h_best2, _h_fit2 = run_big_o.profile_big_o(
                     target_func, min_n=args.min_n * 2, max_n=args.max_n,
                     n_measures=args.n_measures, n_timings=args.n_timings,
@@ -146,6 +147,22 @@ def _profile_big_o_field(
                     timeout=getattr(args, "timeout", None), probe_log={},
                     adapter=h_adapter)
                 h_rank2 = severity.complexity_rank(h_best2)
+                if not _harness_store_mod.fits_consistent(h_rank, h_rank2):
+                    # One disagreement can be window noise on micro
+                    # fits: a third run breaks the tie (majority of
+                    # pairwise agreements wins).
+                    h_best3, _h_fit3 = run_big_o.profile_big_o(
+                        target_func, min_n=args.min_n, max_n=args.max_n,
+                        n_measures=args.n_measures, n_timings=args.n_timings,
+                        n_repeats=args.n_repeats,
+                        timeout=getattr(args, "timeout", None), probe_log={},
+                        adapter=h_adapter)
+                    h_rank3 = severity.complexity_rank(h_best3)
+                    _fc = _harness_store_mod.fits_consistent
+                    if not (_fc(h_rank, h_rank3) or _fc(h_rank2, h_rank3)):
+                        raise ValueError(
+                            f"fit ranks disagree across windows: "
+                            f"{h_rank}/{h_rank2}/{h_rank3}")
             except Exception as exc:
                 harness_meta["harness_refused"] = f"harness-error: {exc}"
                 h_adapter = None
