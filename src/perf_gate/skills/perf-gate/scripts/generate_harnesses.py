@@ -37,6 +37,8 @@ import llm_harness  # noqa: E402
 import mine_callsites  # noqa: E402
 from profilers import run_big_o  # noqa: E402
 
+_TIERB_SHAPES = frozenset({"object", "unannotated", "path-only", "path+other"})
+
 _PLAIN_ANNS = frozenset({
     "str", "int", "float", "bool", "bytes", "list", "dict", "set", "tuple",
 })
@@ -371,6 +373,7 @@ def generate_for_target(repo: str, file_path: str, func_name: str,
     _smokeA = _generation_smoke_tierA
     _smokeB = _generation_smoke_tierB
     _dumps = json.dumps
+    _tierb_shapes = _TIERB_SHAPES
     for site in sites:
         code = _tA(site.args)
         if code is not None:
@@ -381,7 +384,7 @@ def generate_for_target(repo: str, file_path: str, func_name: str,
                 break
             except Exception:
                 pass
-        if shape in ("object", "unannotated", "path-only", "path+other"):
+        if shape in _tierb_shapes:
             try:
                 spec = _tB(site.args, param_names, shape, module)
                 if spec is None:
@@ -396,7 +399,7 @@ def generate_for_target(repo: str, file_path: str, func_name: str,
     if payload is None and budget.get("remaining", 0) > 0:
         budget["remaining"] -= 1
         try:
-            if shape in ("object", "unannotated", "path-only", "path+other"):
+            if shape in _tierb_shapes:
                 func_src, sig_desc = llm_harness.extract_function_source(
                     file_path, func_name)
                 prompt = (f"Function:\n{func_src}\nSignature: {sig_desc}\n"
@@ -469,12 +472,9 @@ def _both_failed_targets(csv_path: str) -> list[tuple[str, str]]:
     rows = list(csv.DictReader(
         [l for l in Path(csv_path).read_text().splitlines()
          if not l.startswith("#")]))
-    out = []
-    for r in rows:
-        if (r.get("big_o_error") or "").strip() \
-                and (r.get("line_profile_error") or "").strip():
-            out.append((r["file"], r["function"]))
-    return out
+    measured = lambda r: (r.get("big_o_error") or "").strip() \
+        and (r.get("line_profile_error") or "").strip()
+    return [(r["file"], r["function"]) for r in rows if measured(r)]
 
 
 def main(argv: list[str] | None = None) -> None:
