@@ -138,22 +138,26 @@ def _fit_time_us_at(text: str, n: int = _FLAP_N) -> float | None:
         eq = eq[:-5].strip()
     eq = eq.replace(" ", "")
     _log = math.log
+    _log_bare = ("log(n)", "+log(n)")
+    _n_bare = ("n", "+n", "-n")
+    _signs = "+-"
+    _exp_markers = "Ee"
     # Split into signed terms; a +/- right after E/e is an exponent sign,
     # not a term boundary (e.g. ``1.3E-07*n``).
     terms = []
     start = 0
     for i, ch in enumerate(eq):
-        if ch in "+-" and i > start and eq[i - 1] not in "Ee":
+        if ch in _signs and i > start and eq[i - 1] not in _exp_markers:
             terms.append(eq[start:i])
             start = i
     terms.append(eq[start:])
     total = 0.0
     for term in terms:
-        if not term or term in "+-":
+        if not term or term in _signs:
             continue
         try:
             if "log(n)" in term:
-                if term in ("log(n)", "+log(n)"):
+                if term in _log_bare:
                     total += _log(n)
                 elif term == "-log(n)":
                     total -= _log(n)
@@ -162,11 +166,11 @@ def _fit_time_us_at(text: str, n: int = _FLAP_N) -> float | None:
                     total += float(coef) * _log(n)
             elif "n^2" in term or "n**2" in term:
                 coef = term.replace("n**2", "").replace("n^2", "").rstrip("*")
-                total += (float(coef) if coef not in ("", "+", "-") else 1.0) * n * n
+                total += (float(coef) if coef and coef not in _signs else 1.0) * n * n
             elif term.endswith("*n"):
                 coef = term[:-2]
-                total += (float(coef) if coef not in ("", "+", "-") else 1.0) * n
-            elif term in ("n", "+n", "-n"):
+                total += (float(coef) if coef and coef not in _signs else 1.0) * n
+            elif term in _n_bare:
                 total += float(n) if term != "-n" else -float(n)
             else:
                 total += float(term)
