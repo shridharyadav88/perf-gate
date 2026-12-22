@@ -1,5 +1,5 @@
 def build_input(n):
-    provenance = {"schema_version": "1"}
-    for i in range(n):
-        provenance["k" + str(i)] = "x"
-    return ([provenance, "x" * n], {})
+    provenance = {str(i): "x" for i in range(n)}
+    provenance["schema_version"] = "1"
+    source = "x" * n
+    return ([provenance], {"source": source})

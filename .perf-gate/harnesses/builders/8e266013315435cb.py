@@ -1,3 +1,3 @@
 def build_input(n):
-    payload = {str(i): 0 for i in range(n)}
-    return (["data:text/plain,{}", payload, 1.0], {})
+    payload = {str(i): i for i in range(n)}
+    return (["data:application/json,%7B%7D", payload, 5.0], {})
