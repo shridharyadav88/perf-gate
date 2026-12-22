@@ -7,6 +7,7 @@ argparse-driven CLI that the agent skill invokes.
 from __future__ import annotations
 
 import argparse
+import ast as _ast
 import math
 import os
 import sys
@@ -45,6 +46,66 @@ def load_module(file_path: str) -> Any:
 # Core profiling (testable without CLI)
 # ---------------------------------------------------------------------------
 
+def _ann_origin(ann):
+    """``typing.get_origin`` shortcut: ``list[str]`` -> ``list``.
+
+    String annotations (``from __future__ import annotations``) map by
+    their leading name; unknown names return the string unchanged so
+    dotted-name checks (``ast.AST``, ``pathlib.Path``) still work.
+    """
+    import typing
+
+    if isinstance(ann, str):
+        base = ann.split("[", 1)[0].strip().rsplit(".", 1)[-1]
+        return {"list": list, "dict": dict, "set": set, "tuple": tuple,
+                "frozenset": frozenset, "str": str, "bytes": bytes,
+                "int": int, "float": float, "bool": bool,
+                "range": range}.get(base, ann)
+    origin = typing.get_origin(ann)
+    return origin if origin is not None else ann
+
+
+def _elem_is_str(ann) -> bool:
+    """True when a ``list[...]`` annotation's element type is ``str``."""
+    if isinstance(ann, str):
+        if "[" not in ann:
+            return False
+        inner = ann[ann.index("[") + 1:ann.rindex("]")]
+        return inner.split(",", 1)[0].strip().rsplit(".", 1)[-1] == "str"
+    import typing
+
+    args = typing.get_args(ann)
+    return bool(args) and args[0] is str
+
+
+def _ann_dotted(ann) -> str:
+    """Dotted name for an annotation, string annotations included."""
+    origin = _ann_origin(ann)
+    if isinstance(origin, str):
+        return origin
+    mod = getattr(origin, "__module__", "")
+    name = getattr(origin, "__name__", str(origin))
+    return f"{mod}.{name}" if mod else name
+
+
+def _is_ast_ann(ann) -> bool:
+    """True for ``ast``-module annotations (``ast.AST``, ``ast.expr``, ...).
+
+    String annotations (``from __future__ import annotations``) arrive as
+    ``"ast.AST"``; resolved ones carry ``__module__ == "ast"``.
+    """
+    dotted = _ann_dotted(ann)
+    return dotted == "AST" or dotted.startswith("ast.")
+
+
+def _ast_sample(n: int):
+    """A real ``ast.Module`` with *n* assignments -- the scaled shape for
+    ``ast.AST``-annotated parameters (filling ``0``/``range``/``list``
+    crashed target code inside ``ast.walk``)."""
+    src = "\n".join("x = 1" for _ in range(max(n, 1)))
+    return _ast.parse(src)
+
+
 def _fixed_value(param, unknown_fill) -> Any:
     """One plausible fixed value: default first, else annotation, else fill.
 
@@ -56,20 +117,30 @@ def _fixed_value(param, unknown_fill) -> Any:
     if param.default is not inspect.Parameter.empty:
         return param.default
     ann = param.annotation if param.annotation is not inspect.Parameter.empty else None
-    if ann is int:
-        return 0
-    if ann is float:
-        return 0.0
-    if ann is bool:
-        return False
-    if ann is str:
+    if ann is not None and _is_ast_ann(ann):
+        return _ast_sample(3)
+    origin = _ann_origin(ann) if ann is not None else None
+    if origin is str:
         return "x" * 200
-    if ann is bytes:
+    if ann is int or origin is int:
+        return 0
+    if ann is float or origin is float:
+        return 0.0
+    if ann is bool or origin is bool:
+        return False
+    if ann is bytes or origin is bytes:
         return b"x" * 200
-    if ann in (list, tuple, set):
-        return []
-    if ann is dict:
+    if origin is list:
+        return ["x"] if _elem_is_str(ann) else []
+    if origin in (tuple, set, frozenset):
+        return origin()
+    if origin is dict:
         return {}
+    if _ann_dotted(ann) in ("pathlib.Path", "pathlib.PosixPath",
+                            "pathlib.PurePath", "Path", "PosixPath"):
+        import pathlib
+
+        return pathlib.Path("x")
     if ann is None:
         return 0 if unknown_fill == 0 else range(100)
     return 0 if unknown_fill == 0 else range(100)
@@ -78,21 +149,28 @@ def _fixed_value(param, unknown_fill) -> Any:
 def _adapt_data(data: list, annotation) -> Any:
     """Scale generated *data* (a list of length N) to *annotation*'s shape."""
     n = len(data)
-    if annotation is str:
+    if annotation is not None and _is_ast_ann(annotation):
+        return _ast_sample(n)
+    origin = _ann_origin(annotation)
+    if origin is str:
         return "x" * n
-    if annotation is bytes:
+    if origin is bytes:
         return b"x" * n
-    if annotation is int:
+    if origin is int:
         return n
-    if annotation is float:
+    if origin is float:
         return float(n)
-    if annotation is tuple:
+    if origin is list:
+        return ["x"] * n if _elem_is_str(annotation) else list(data)
+    if origin is tuple:
         return tuple(data)
-    if annotation is set:
+    if origin is set:
         return set(data)
-    if annotation is dict:
+    if origin is frozenset:
+        return frozenset(data)
+    if origin is dict:
         return {i: None for i in range(n)}
-    if annotation is range:
+    if origin is range:
         return range(n)
     return list(data)  # list, missing, or anything else list-shaped
 
@@ -174,8 +252,11 @@ def _build_adapter(func):
     undefaulted = [i for i, p in enumerate(positional)
                    if p.default is inspect.Parameter.empty]
     annotated = [i for i in undefaulted if _ann(positional[i]) is not None]
-    scalable_first = [i for i in annotated if _ann(positional[i]) in _SCALABLE]
-    nonscalable_annotated = [i for i in annotated if _ann(positional[i]) not in _SCALABLE]
+    scalable_first = [i for i in annotated
+                      if _ann_origin(_ann(positional[i])) in _SCALABLE
+                      or _is_ast_ann(_ann(positional[i]))]
+    nonscalable_annotated = [i for i in annotated
+                             if i not in scalable_first]
     plain_first = sorted(
         (i for i in undefaulted if _ann(positional[i]) is None), key=_hint_rank
     )
