@@ -1,0 +1,1 @@
+{"args": [{"type": "plain", "value": ["# comment line 1", "x = 1  # inline comment", "y = 2  # inline comment", "z = 3  # inline comment", "a = 4  # inline comment", "b = 5  # inline comment", "c = 6  # inline comment", "d = 7  # inline comment"], "scale": true}, {"type": "ast", "ast_class": "FunctionDef", "body_count": 1}], "kwargs": {}}

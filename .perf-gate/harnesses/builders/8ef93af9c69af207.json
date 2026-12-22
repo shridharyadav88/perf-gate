@@ -1,0 +1,1 @@
+{"args": [{"type": "plain", "value": ["def f():  # comment\n", "    pass\n", "    pass\n"], "scale": true}, {"type": "ast", "ast_class": "FunctionDef", "body_count": 1}], "kwargs": {}}

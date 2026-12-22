@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "plain", "value": ["pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass"], "scale": true}, {"type": "ast", "ast_class": "FunctionDef", "body_count": 1}], "kwargs": {}}

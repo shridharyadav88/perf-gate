@@ -1,5 +1,17 @@
 {
  "entries": {
+  "src/perf_gate/skills/perf-gate/scripts/apply_and_verify.py::_measure_total_us": {
+   "approved": true,
+   "builder": "builders/a903512ef959f137.json",
+   "generated_at": "2026-12-22T10:47:35.937884+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "792edf592c55ec7c6f2e0af46e02dd3e1a187dcf5b548758acb643ee520f5ba0",
+   "provenance": "llm",
+   "sha256": "1a0c97f91324fb49b2cbe610c572163a4ce470acf8f0a4145965d288fc739c46",
+   "signature_sha256": "1b3dcd7620f7c719b8f38a883c22f1f29f04eeeac298bdd5f8802f9323690355",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/classify_findings.py::classify_rows": {
    "builder": "builders/167549da3f0489dc.py",
    "generated_at": "2026-12-22T10:09:21.525507+00:00",
@@ -59,6 +71,18 @@
    "signature_sha256": "6f57d3504cc6cde9188d7f2796549f2c0390a51513ed2f39f8ee317363f8cf90",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/async_sleep_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/e69420f20e8be8dd.json",
+   "generated_at": "2026-12-22T11:10:43.776720+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "4ede74fea65f5503ee28a47a48de0df7ba29ccff42da2c8be26ba5b15ad00424",
+   "provenance": "llm",
+   "sha256": "f473647ae78ab6ff1c561e5274ec545d2f4a66470ff0cf8336a6f3d6e8d8628b",
+   "signature_sha256": "4662c76dc0f8eda7593c805e5dda49516e75834aa03cdcc574de4fb51cb9898d",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/consumer_analysis.py::_find_in_function": {
    "approved": true,
    "builder": "builders/cff9ec9aeedd7f62.json",
@@ -71,6 +95,18 @@
    "signature_sha256": "3a87ba166531947258a79fa043c134f20b1b97502c07d1239ad2c4bbcfefc71a",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/consumer_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/86bacd60517a132e.json",
+   "generated_at": "2026-12-22T11:38:30.177303+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "a6814e08db135e0b2bda5ffc474369d0e14ee89a57344a6bf1d6daab3713448a",
+   "provenance": "llm",
+   "sha256": "a99b64e924c1fc2773508aaad57fdedb24aa22ddec19615941ff9705d4c4b26f",
+   "signature_sha256": "4f2d7953600c9e8d9bbea100f446f9876c0a3db672e2be3cce8f323b40a43a6d",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/dict_keys_analysis.py::_find_in_function": {
    "approved": true,
    "builder": "builders/60c51647cb885593.json",
@@ -81,6 +117,18 @@
    "provenance": "llm",
    "sha256": "1df6045cf4a6f67a14d6557b5a96497558a67e61d4732a761eeeb97922dbe8a0",
    "signature_sha256": "ab7c557dd9a3bc6e517660b01f03d8e2c91d2999402b2f417e1c7e383bcdd9b2",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/dict_keys_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/24a8edef2646ce50.json",
+   "generated_at": "2026-12-22T11:47:44.976745+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "f8c21cd999e14aa2b67f106ed3f3d8b98be2ea719740aeb52e008b0550d8a7ee",
+   "provenance": "llm",
+   "sha256": "2df92ef1309d99aea99c122881de731652aab5ba64b93e4e1f4a40dbcec6407d",
+   "signature_sha256": "4662c76dc0f8eda7593c805e5dda49516e75834aa03cdcc574de4fb51cb9898d",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/detectors/enumerate_analysis.py::_find_in_function": {
@@ -202,6 +250,18 @@
    "signature_sha256": "4922ad2e98ad4597c9faca9163d2ed9ddef8942a4bdbb4e0c0d92062b548750c",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/list_cast_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/01fd81c9fb9527ad.json",
+   "generated_at": "2026-12-22T11:52:54.766364+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "baa81b62ea7b301653e2767df757e50d72e3aed353191e0536c7916b2449adbe",
+   "provenance": "llm",
+   "sha256": "2b7722aedc49d11ed8d326d5d8993b16e01ac2b1b5a2f64c2104cb81a2601be8",
+   "signature_sha256": "4662c76dc0f8eda7593c805e5dda49516e75834aa03cdcc574de4fb51cb9898d",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/logging_lazy_analysis.py::_find_in_function": {
    "approved": true,
    "builder": "builders/53104573318f3ff9.json",
@@ -212,6 +272,18 @@
    "provenance": "llm",
    "sha256": "9633999eb626694d40bfebe9ae58398780de18c2846012bce8fb07b20027d99f",
    "signature_sha256": "9b95308c6b796097e9c6005003bd13d545f838d430ec7ccf52010cb6ad829950",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/logging_lazy_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/8ef93af9c69af207.json",
+   "generated_at": "2026-12-22T11:59:45.294084+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "ce3c3999a95a28509cf2d3e038a6dd0977569e8bfe60ebedb0def58d3cc940f5",
+   "provenance": "llm",
+   "sha256": "0fc8cc56c6e009a3dbd10ddcfca22e57317527fd465a47be97ec9b43d392d495",
+   "signature_sha256": "4662c76dc0f8eda7593c805e5dda49516e75834aa03cdcc574de4fb51cb9898d",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/detectors/membership_analysis.py::_find_in_function": {
@@ -262,6 +334,17 @@
    "signature_sha256": "8ba8c4de2b8746e9aee0f06f503d6599221067eb015c7ba7579583c639a73fc1",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/re_call_analysis.py::_split_flags": {
+   "builder": "builders/86578ad9ea632d66.py",
+   "generated_at": "2026-12-22T12:01:30.139439+00:00",
+   "kind": "tierA",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "1d65ac8b7d6c6c3a0cae76ebce6da75a5f489b98",
+   "provenance": "llm",
+   "sha256": "f9dd54c29dc17e9497a2d68abb3373de195a315e3b3c8684fc27850105926bb9",
+   "signature_sha256": "104af14d158a46e3a4e8e04ab11d1df6ef53d0c3f85a17c94acb91806a1b5f1d",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/regex_hoist_analysis.py::find_hoist_candidates_in_function": {
    "approved": true,
    "builder": "builders/468a843e25c18de5.json",
@@ -298,6 +381,18 @@
    "signature_sha256": "41daa75b050df7afd7b4e3f675a9efe5b00f1dc191a248583df3a53a4d2e9107",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/rematch_search_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/fc792746f71d28ee.json",
+   "generated_at": "2026-12-22T12:07:42.694139+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "ec770d8a772fcbec776aa321a4955b59957b1cfc6be12e80cbdac6fe3392ba62",
+   "provenance": "llm",
+   "sha256": "b306eb06f44ec94488588cce346e56db72f6bc8a3fbee1e266ee3dedf76cc296",
+   "signature_sha256": "4662c76dc0f8eda7593c805e5dda49516e75834aa03cdcc574de4fb51cb9898d",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/detectors/sorted_minmax_analysis.py::_find_in_function": {
    "approved": true,
    "builder": "builders/5ed5b9c33c45fa83.json",
@@ -308,6 +403,30 @@
    "provenance": "llm",
    "sha256": "a4eb7395b04ac0a349c5e214e3fffe72ed0bc0dd907bbc86840228c81f57f5d6",
    "signature_sha256": "9e54238c94294612ea1b4c02cdab9ef24895c626e975a4181b986189267ee754",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/sorted_minmax_analysis.py::_span_has_hash": {
+   "approved": true,
+   "builder": "builders/3d28b25bb4c31bb4.json",
+   "generated_at": "2026-12-22T11:47:33.507428+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "141da43db823191e6fac867f25d9446a6b159b787ecd6881ff76419b8819092a",
+   "provenance": "llm",
+   "sha256": "36e48781cc440957995f60e4a40ded4c43b3b7901bb934f71de4092e4febc4e8",
+   "signature_sha256": "4662c76dc0f8eda7593c805e5dda49516e75834aa03cdcc574de4fb51cb9898d",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/detectors/span_dedupe.py::scope_binds": {
+   "approved": true,
+   "builder": "builders/c96cc8bd874569e1.json",
+   "generated_at": "2026-12-22T11:48:03.891373+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "6ee628ea6ade6813c89350bb4e7c47829476cad706b2ba89459a93a742d9a85e",
+   "provenance": "llm",
+   "sha256": "76fa28294e1b34eef8b0c2e49428699fa2f2dd39154e217ab1fd22cf2c181a7e",
+   "signature_sha256": "ab9903a8c29b32a8565e9282ade2c4c2c1aba6dec03f9b406f35142a4f5e137a",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/detectors/static_audit.py::_collect_re_bindings": {
@@ -356,6 +475,18 @@
    "signature_sha256": "22d4c9bc9e61be03f4272507f2fc00dcec66c1f39881416335ab7c3d9de8f372",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/generate_harnesses.py::_mine_convert": {
+   "approved": true,
+   "builder": "builders/9e2773f5e23e3e6a.json",
+   "generated_at": "2026-12-22T12:06:40.380741+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "46f256ecc55e5ae9b3611c41a5e6ad6648f4d18e39b404118663da74294ff3f7",
+   "provenance": "llm",
+   "sha256": "2918c05e33cac2c8da5df936deb382f6a55e076a03b5f5c47a29f7d54f7c7a8a",
+   "signature_sha256": "a1d245ee9e380a8628e2f72f3dc9f03a0f2c4e72c86dd9b6681c72ad8fc349d9",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/generate_harnesses.py::classify_shape": {
    "approved": true,
    "builder": "builders/004021868bea3070.json",
@@ -368,6 +499,18 @@
    "signature_sha256": "87869de298f957e64897287d4f86e740b16a41f8d55d06854d156cb3e0f96d74",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/harness_store.py::tierb_build_fn": {
+   "approved": true,
+   "builder": "builders/0c99c5fcc2ce8d54.json",
+   "generated_at": "2026-12-22T12:48:37.689402+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "9758471da74a21e0de3008ba9a0090cc9ebc0d767b42c18df494cba2848d21bd",
+   "provenance": "llm",
+   "sha256": "80841af194d4549fcd75cccebd87cc901410d51b7a5ddad239cd483142640c98",
+   "signature_sha256": "0d4a2b0e572e578cb8bfdbd711af0238a6074a8a01a733927681280bf692a5be",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/llm_harness.py::_sized_total": {
    "builder": "builders/44fe836619ab2541.py",
    "generated_at": "2026-12-22T10:12:54.197709+00:00",
@@ -377,6 +520,75 @@
    "provenance": "mined",
    "sha256": "b25c3debfdfde74935ab6857a15350d9f4958a572f595c228f6d4e34c49c33af",
    "signature_sha256": "7e0f85c7557474218232d409f5b25e74b3240535a406e4f538bd9fddfecb8464",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/llm_harness.py::extract_proposal": {
+   "builder": "builders/7eb462dc2d22b21b.py",
+   "generated_at": "2026-12-22T13:02:31.625116+00:00",
+   "kind": "tierA",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "ad5a791260a231f8101ba59968df11297333d4f6",
+   "provenance": "llm",
+   "sha256": "a1fbe288afad004a45d4c141013480a6266d18ea306f05dfa0ff6aaf575c8e40",
+   "signature_sha256": "b4f4cd9abe1307c8cca11b580e79f961c46b20b7a7f861f340ead79fad9f4ffa",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/mine_callsites.py::_target_signature": {
+   "approved": true,
+   "builder": "builders/b0273920968c4cbb.json",
+   "generated_at": "2026-12-22T13:08:20.360325+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "e503007c6e5dd3d6dcaac1f257347e0e989746611ca7a5cd06fcd178cde0f90c",
+   "provenance": "llm",
+   "sha256": "f66474ad6236c0cce1bb7e3f92c1507b34b18562cf261913bd27adeced5812c6",
+   "signature_sha256": "ba3c1a9da241c5b28858b2ab7ecdcfc8e4aae4e2e37dbe901036bf9112955ea3",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/mine_callsites.py::mine": {
+   "approved": true,
+   "builder": "builders/5bafb5a4d383195d.json",
+   "generated_at": "2026-12-22T13:09:06.579835+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "994def28c04c8f15871b4da197bd3b755601421ca65cdb1edc52a8924c2243e4",
+   "provenance": "llm",
+   "sha256": "d269b5a480ea5b010eaa1d3d3a3e27331024fc9ee1acff688ce88c3b074f16d8",
+   "signature_sha256": "3d9f8f6c2304bdede8907f6847f8ca34e2dd13dc438d2d92f705aef65a49b18b",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/pr_gate.py::_git": {
+   "builder": "builders/751c06f35443b3cc.py",
+   "generated_at": "2026-12-22T13:09:48.574221+00:00",
+   "kind": "tierA",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "0cb2a3fa6a10aa9eac357992e748df1943e9cce8",
+   "provenance": "llm",
+   "sha256": "1a24d8b8f27fd3278a3a55d831ad16283b22f92a5e7755216426397517db8c3f",
+   "signature_sha256": "81a980b7aa8e650e0a2376f92dcaa0ddd902e07864b8b705808cdbd615a4787f",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/pr_gate.py::_run_cmd": {
+   "builder": "builders/6cd6ec465a03bb61.py",
+   "generated_at": "2026-12-22T13:09:16.924894+00:00",
+   "kind": "tierA",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "982b30f877e000664e3b348f9912aa0834971e6f",
+   "provenance": "llm",
+   "sha256": "eff4ccb5cc046f566cd3082424b22143d197ab258e2fc90627fb58e81012561c",
+   "signature_sha256": "ef4a576d14358db7f2f7d51a7e018e7d4ec23e5d49dbdea50e7937e92eebfd4b",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/pr_gate.py::read_classified": {
+   "approved": true,
+   "builder": "builders/3bc848fe48a4897e.json",
+   "generated_at": "2026-12-22T13:10:16.104600+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "d334a412034449391183577e86234c155e0b28a018af5a109fa49b962947b7d0",
+   "provenance": "llm",
+   "sha256": "f20ad4116a20368a4c0904df97a1eb9361ef21d70632865c32da8d741f8b977a",
+   "signature_sha256": "c67ded4fea788b6a5102a8991904def9c396656e6d9280b0845dd22c3fac9449",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/pr_gate.py::verdict": {
@@ -402,15 +614,39 @@
    "signature_sha256": "41f919257cf69628408e80852920f2c772379aa9235d669c104027d7ca55980b",
    "validator_version": 1
   },
-  "src/perf_gate/skills/perf-gate/scripts/profilers/target_resolution.py::resolve_targets": {
-   "builder": "builders/8f0846a6dc7f29c0.py",
-   "generated_at": "2026-12-22T10:14:19.498721+00:00",
-   "kind": "tierA",
-   "model": "anthropic/claude-haiku-4.5",
-   "prompt_sha": "f5d25209a00dd12dac61f07e927cb4100f98babc",
+  "src/perf_gate/skills/perf-gate/scripts/profilers/run_line_profile.py::load_function": {
+   "approved": true,
+   "builder": "builders/c1aa24e7c7aa265e.json",
+   "generated_at": "2026-12-22T13:20:06.630750+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "dd6fa3b154627cd717f5ffc90e7464d00b3c06be2cced89ebc9b5ba366a228d8",
    "provenance": "llm",
-   "sha256": "97a1d3dc9b59288b96d2a16afd48ad0fd7da560e45be8b51d7f4b83acd3156ff",
-   "signature_sha256": "e394c0f0b1071092d130afac1bc5cc128306be020bd9494f36f2f38df88653f8",
+   "sha256": "bdb9f593cbaee53dfdafb3d322a7091cd09d51adb2a8b92a79831157aede6027",
+   "signature_sha256": "c467497a9f8b6cf8bcf49e0a2e311c1f3751445a53c4f681c549643d43964e29",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/profilers/target_resolution.py::load_module_at_path": {
+   "approved": true,
+   "builder": "builders/1b991bfac0e93e4b.json",
+   "generated_at": "2026-12-22T13:48:04.977079+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "164415d2bd29c3bd6e4c7d71b42d976672e6ac2303cf8c25356ff130a2325022",
+   "provenance": "llm",
+   "sha256": "ee990f853ff7b41a848d612471254f93795b75b00dd8637feabca8f35c3ea0e1",
+   "signature_sha256": "ddf77a4732d3e8d1ab7a19ddf09ea39026afa23f04baa8a19dbbfdc1364dd1b3",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/provenance.py::assert_schema": {
+   "builder": "builders/53ec002a574dbd57.py",
+   "generated_at": "2026-12-22T13:14:02.449738+00:00",
+   "kind": "tierA",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "579c24aaf41d2f7e2e9e8f8d03b5b002c4f518d0",
+   "provenance": "llm",
+   "sha256": "7afe5b87fd3ea2a27b66832f2614dc7213839d8e0c9167568c23ef6b4c3897f3",
+   "signature_sha256": "da4c5d3bd52324751098acd9c5b347ef4d9d23dc6a56685e8db7011ce159d5fe",
    "validator_version": 1
   },
   "src/perf_gate/skills/perf-gate/scripts/provenance.py::check_compatible": {
@@ -435,6 +671,29 @@
    "signature_sha256": "9d542b2968cf63b3197ebe89e7baaca3ccc86afacb72df356e8906b2142b857b",
    "validator_version": 1
   },
+  "src/perf_gate/skills/perf-gate/scripts/resolvers/span_edit.py::node_span": {
+   "approved": true,
+   "builder": "builders/60254e1dfa918685.json",
+   "generated_at": "2026-12-22T13:21:11.244977+00:00",
+   "kind": "tierB",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "00f46c98cd80de07a4bb0817bc7f55e4e82174163fb90e39cba32c3b43e8c8c5",
+   "provenance": "llm",
+   "sha256": "be33480b000af16eedff33deec50b0d9c8fce340427548a48092a5156b4fda58",
+   "signature_sha256": "a7ec3520490559648bbda17287ddef5183e6834aee34e00c3ff629b5d379669e",
+   "validator_version": 1
+  },
+  "src/perf_gate/skills/perf-gate/scripts/tier1_propose.py::_post_json": {
+   "builder": "builders/8e266013315435cb.py",
+   "generated_at": "2026-12-22T13:24:48.329705+00:00",
+   "kind": "tierA",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "0acb907530008967cc1ad17ec2ca1f5aa01ab021",
+   "provenance": "llm",
+   "sha256": "f245bcda6dec28e7ca5e2d951b2c452752ad0695e47d3be6647e32500e8fe1d7",
+   "signature_sha256": "98171f737d4551efde348b05fef77aa14e0f82b17ff0a18e6aa86df139884d32",
+   "validator_version": 1
+  },
   "src/perf_gate/skills/perf-gate/scripts/tier1_propose.py::apply_unified_diff": {
    "builder": "builders/7fa7515e9a90b758.py",
    "generated_at": "2026-12-22T10:14:56.437401+00:00",
@@ -446,15 +705,15 @@
    "signature_sha256": "2e42812ad3fa6a52191d3973ac3d6d42606f4e095e5b8f5c51eaa20dfdd48f1e",
    "validator_version": 1
   },
-  "src/perf_gate/skills/perf-gate/scripts/tier1_propose.py::generate_diff": {
-   "builder": "builders/269123a2cde1d604.py",
-   "generated_at": "2026-12-22T10:14:46.811838+00:00",
+  "src/perf_gate/skills/perf-gate/scripts/tier1_propose.py::extract_diff": {
+   "builder": "builders/7a9ccf60592dd824.py",
+   "generated_at": "2026-12-22T10:39:53.827876+00:00",
    "kind": "tierA",
-   "model": "anthropic/claude-haiku-4.5",
-   "prompt_sha": "8036fc427731c19f203aa9c35b3c95fd104957c8",
+   "model": "muse-ember-1.1",
+   "prompt_sha": "c249997e69c89dbc49cf62a4a62583ffd96f163a",
    "provenance": "llm",
-   "sha256": "b7e4431afb91c2cfef82a4e57d1ba1aa6bd022c711752699957a34c96a528509",
-   "signature_sha256": "71ce6c5ebf73a4aeb0d810e1910d297f65d48af5959047fff565d3816081a518",
+   "sha256": "924fdde9490ab1da92bd2a30c3bafa13c2072a7c7a7c5dec97f82d5fcc8aee91",
+   "signature_sha256": "75e5b8dc3f664637a211cabef745df5320d1e2411205e0f69520344e0a75ae4c",
    "validator_version": 1
   }
  },

@@ -1,0 +1,1 @@
+{"schema_version": 1, "args": [{"type": "plain", "value": {"args": [{"type": "plain", "value": 1, "scale": false}], "kwargs": {}}, "scale": false}, {"type": "ast", "ast_class": "FunctionDef", "body_count": "scale"}], "kwargs": {}}

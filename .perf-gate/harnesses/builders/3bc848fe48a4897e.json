@@ -1,0 +1,1 @@
+{"args": [{"type": "path", "suffix": ".csv", "lines": "scale", "text": "# classified export\n# preamble comment lines are ignored\ntier,name\ngold,alpha\nsilver,beta\nbronze,gamma\n"}], "kwargs": {}}
