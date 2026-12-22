@@ -31,13 +31,23 @@ import csv
 import io
 import math
 import os
+import subprocess
 import sys
+import tempfile
+import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     import provenance as _provenance_mod  # noqa: E402
 except Exception:  # standalone copy without siblings: scope meta unknown
     _provenance_mod = None  # type: ignore[assignment]
+try:
+    import confirmation as _confirmation_mod  # noqa: E402
+    from profilers import run_big_o as _bigrun_mod  # noqa: E402
+    from profilers import target_resolution as _target_mod  # noqa: E402
+except Exception:  # standalone copy: --confirm-rank unavailable
+    _confirmation_mod = _bigrun_mod = _target_mod = None  # type: ignore[assignment]
 
 DEFAULT_MARGIN = 0.10  # same 10% as confirmation.KEEP_MARGIN
 
@@ -164,7 +174,15 @@ def _fit_time_us_at(text: str, n: int = _FLAP_N) -> float | None:
         if not term or term in _signs:
             continue
         try:
-            if "log(n)" in term:
+            if "log(n)" in term and "*n" in term.replace("log(n)", ""):
+                # n*log(n) term, e.g. ``1.8E-06*n*log(n)``.
+                coef = term.replace("log(n)", "").rstrip("*")
+                if coef in _n_bare:
+                    total += (-1.0 if coef == "-n" else 1.0) * n * _log(n)
+                else:
+                    total += float(coef[:-2] if coef.endswith("*n") else coef) \
+                        * n * _log(n)
+            elif "log(n)" in term:
                 if term in _log_bare:
                     total += _log(n)
                 elif term == "-log(n)":
@@ -257,6 +275,14 @@ def compare(baseline: list[dict], current: list[dict],
                     f"{old_us:.0f}us -> {new_us:.0f}us; "
                     f"{old.get('empirical_big_o', '?')} -> "
                     f"{new.get('empirical_big_o', '?')})")
+            elif old_us is not None and new_us is not None \
+                    and new_us <= old_us:
+                advisories.append(
+                    f"{label} complexity rank {old_rank} -> {new_rank} "
+                    f"but fitted time at n={_flap_n} did not worsen "
+                    f"({old_us:.0f}us -> {new_us:.0f}us); suspected "
+                    f"fit-shape artifact ({old.get('empirical_big_o', '?')} -> "
+                    f"{new.get('empirical_big_o', '?')})")
             else:
                 failures.append(
                     f"{label} complexity rank {old_rank} -> {new_rank} "
@@ -305,6 +331,135 @@ def compare(baseline: list[dict], current: list[dict],
     return result
 
 
+def _rank_failure_keys(baseline: list[dict], current: list[dict]) -> list:
+    """(file, function) keys whose rank worsening ``compare`` FAILs on.
+
+    Mirrors compare()'s rank branch (flap and fit-non-worsening cases
+    excluded) so --confirm-rank re-measures exactly the blocking rows.
+    """
+    _fully = _fully_unmeasured
+    _rank_of = _rank
+    _fit_us = _fit_time_us_at
+    _floor = _FLAP_FLOOR_US
+    base = {(r.get("file"), r.get("function")): r for r in baseline}
+    cur = {(r.get("file"), r.get("function")): r for r in current}
+    keys = []
+    for key in sorted(set(base) & set(cur)):
+        old, new = base[key], cur[key]
+        if _fully(old) or _fully(new):
+            continue
+        old_rank, new_rank = _rank_of(old), _rank_of(new)
+        if old_rank is None or new_rank is None \
+                or old_rank < 0 or new_rank <= old_rank:
+            continue
+        old_us = _fit_us(old.get("empirical_big_o") or "")
+        new_us = _fit_us(new.get("empirical_big_o") or "")
+        if old_us is not None and new_us is not None \
+                and (max(old_us, new_us) < _floor or new_us <= old_us):
+            continue
+        keys.append(key)
+    return keys
+
+
+def _rank_lines_for(failures: list[str], label: str) -> list[str]:
+    prefix = f"{label} complexity rank"
+    return [line for line in failures if line.startswith(prefix)]
+
+
+def _drop_lines(failures: list[str], lines: list[str]) -> None:
+    for line in lines:
+        failures.remove(line)
+
+
+def _confirm_one(key, base_sha: str, margin: float) -> tuple[bool, str]:
+    """ABAB re-measure of one rank-worsened function, base vs current.
+
+    Base source comes from ``git show <base_sha>:<relpath>`` (the CSV
+    preamble commit); input is scaled n=1000 via the Big-O adapter both
+    sides accept. Returns (confirmed_worse, detail). Raises on any
+    setup failure -- callers keep the FAIL then.
+    """
+    _decide = _confirmation_mod.decide_keep
+    _load = _target_mod.load_module_at_path
+    _now = time.perf_counter
+    fname, func_name = key
+    path = Path(fname)
+    root = rel = None
+    cur_dir = path.parent
+    while True:
+        if (cur_dir / ".git").exists():
+            root, rel = str(cur_dir), str(path.relative_to(cur_dir))
+            break
+        if cur_dir == cur_dir.parent:
+            break
+        cur_dir = cur_dir.parent
+    if root is None or not base_sha:
+        raise ValueError("no git root / base commit to confirm against")
+    proc = subprocess.run(
+        ["git", "-C", root, "show", f"{base_sha}:{rel}"],
+        capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        raise ValueError(f"git show failed: {proc.stderr.strip()[:160]}")
+    tmp = tempfile.NamedTemporaryFile(
+        "w", suffix=".py", delete=False, encoding="utf-8")
+    try:
+        tmp.write(proc.stdout)
+        tmp.close()
+        old_mod = _load(tmp.name, module_name="_confirm_base_mod")
+    finally:
+        tmp.close()
+        os.unlink(tmp.name)
+    cur_mod = _load(fname, module_name="_confirm_cur_mod")
+    old_f = getattr(old_mod, func_name)
+    cur_f = getattr(cur_mod, func_name)
+    _build = _bigrun_mod._build_adapter
+    old_cands = _build(old_f)
+    cur_cands = _build(cur_f)
+    probe = [0, 1, 2, 3, 4]
+    picked = None
+    for idx in range(min(len(old_cands), len(cur_cands))):
+        try:
+            old_cands[idx][0](probe)
+            cur_cands[idx][0](probe)
+            picked = idx
+            break
+        except Exception:
+            continue
+    if picked is None:
+        raise ValueError("no adapter shape runs on both versions")
+    old_ad, cur_ad = old_cands[picked][0], cur_cands[picked][0]
+    data = list(range(1000))
+
+    def _timeit(adapter, reps):
+        t0 = _now()
+        for _ in range(reps):
+            adapter(data)
+        return (_now() - t0) / reps
+
+    reps = 1
+    while _timeit(cur_ad, reps) < 0.02 and reps < 1000:
+        reps *= 10
+    old_samples, cur_samples = [], []
+    for rnd in range(7):
+        if rnd % 2:
+            cur_samples.append(_timeit(cur_ad, reps))
+            old_samples.append(_timeit(old_ad, reps))
+        else:
+            old_samples.append(_timeit(old_ad, reps))
+            cur_samples.append(_timeit(cur_ad, reps))
+
+    def _median(values):
+        ordered = sorted(values)
+        return ordered[len(ordered) // 2]
+
+    med_old, med_cur = _median(old_samples), _median(cur_samples)
+    confirmed = _decide(before=med_cur, after=med_old,
+                         min_improvement=margin)
+    detail = (f"ABAB n=1000 reps={reps}: old {med_old * 1e6:.0f}us vs "
+              f"new {med_cur * 1e6:.0f}us median (7 rounds)")
+    return confirmed, detail
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Fail when classified findings regress vs a baseline.",
@@ -319,9 +474,16 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--strict-time", action="store_true",
                         help="Promote wall-time advisories to failures "
                         "(same-runner only; timers are noisy).")
+    parser.add_argument("--confirm-rank", action="store_true",
+                        help="ABAB re-measure each rank-worsening failure "
+                        "(base commit from the baseline preamble vs current "
+                        "file, scaled n=1000); a worsening the re-measure "
+                        "does not confirm (>margin) downgrades to advisory. "
+                        "Best-effort: confirmation failures keep the FAIL.")
     args = parser.parse_args(argv)
 
-    mismatches = scope_mismatches(read_preamble(args.baseline),
+    base_meta = read_preamble(args.baseline)
+    mismatches = scope_mismatches(base_meta,
                                   read_preamble(args.current))
     if mismatches:
         print("Error: scan-scope mismatch -- baselines measured under "
@@ -329,8 +491,36 @@ def main(argv: list[str] | None = None) -> None:
               "; ".join(mismatches) + "). Re-measure both sides with the "
               "same --target-type/--max-targets.", file=sys.stderr)
         sys.exit(2)
-    result = compare(read_rows(args.baseline), read_rows(args.current),
-                     margin=args.margin)
+    base_rows = read_rows(args.baseline)
+    cur_rows = read_rows(args.current)
+    result = compare(base_rows, cur_rows, margin=args.margin)
+    if args.confirm_rank and _confirmation_mod is not None:
+        _confirm = _confirm_one
+        _keys_of = _rank_failure_keys
+        _lines_for = _rank_lines_for
+        _drop = _drop_lines
+        _stderr = sys.stderr
+        for key in _keys_of(base_rows, cur_rows):
+            label = f"{key[0]} :: {key[1]}"
+            rank_lines = _lines_for(result["failures"], label)
+            if not rank_lines:
+                continue
+            try:
+                confirmed, detail = _confirm(
+                    key, str(base_meta.get("commit") or ""), args.margin)
+            except Exception as exc:
+                print(f"confirm-rank: {label}: confirmation unavailable "
+                      f"({type(exc).__name__}: {exc}); keeping FAIL",
+                      file=_stderr)
+                continue
+            if not confirmed:
+                _drop(result["failures"], rank_lines)
+                result["advisories"].append(
+                    f"{label} rank worsening NOT confirmed by ABAB "
+                    f"re-measure ({detail}); downgraded to advisory")
+    elif args.confirm_rank:
+        print("confirm-rank: confirmation module unavailable; "
+              "rank failures stand", file=sys.stderr)
     for line in result["improvements"]:
         print(f"IMPROVED: {line}")
     for line in result.get("unknowns", []):
