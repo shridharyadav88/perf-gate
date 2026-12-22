@@ -411,6 +411,20 @@ class TestExecuteProfiledRobustness:
             _big_o_mod._build_adapter(FakeCommand())
 
 
+import enum as _enum
+from dataclasses import dataclass as _dataclass
+
+
+@_dataclass
+class _Cfg:
+    x: int = 1
+
+
+class _Mode(_enum.Enum):
+    A = 1
+    B = 2
+
+
 class TestAdapterSynthesisFills:
     """P1 coverage fills (2026-12-21 trend): generic annotations and
     ``ast.AST`` params must synthesize plausible shapes instead of
@@ -477,3 +491,54 @@ class TestAdapterSynthesisFills:
         adapter = self._first_ok_adapter(f)
         adapter([0, 1, 2])
         assert isinstance(seen[-1], Path)
+
+    def test_path_param_deprioritized_as_scale_target(self):
+        # Scaling file_path by length dies ENAMETOOLONG / not-found;
+        # items is the real size param and must be probed first.
+        def f(file_path: str, items: list):
+            return len(items)
+
+        for adapter, desc in _big_o_mod._build_adapter(f):
+            try:
+                adapter([0, 1, 2, 3, 4])
+            except Exception:
+                continue
+            assert "scale 'items'" in desc
+            break
+        else:
+            raise AssertionError("no adapter candidate ran cleanly")
+
+    def test_unannotated_node_param_gets_ast_shape(self):
+        import ast
+
+        seen = []
+
+        def f(node):
+            seen.append(node)
+            return len(list(ast.walk(node)))
+
+        adapter = self._first_ok_adapter(f)
+        adapter([0, 1, 2, 3, 4])
+        assert isinstance(seen[-1], ast.AST)
+
+    def test_dataclass_sibling_is_constructed(self):
+        seen = []
+
+        def f(cfg: _Cfg, items: list):
+            seen.append(cfg)
+            return len(items)
+
+        adapter = self._first_ok_adapter(f)
+        adapter([0, 1, 2])
+        assert isinstance(seen[-1], _Cfg)
+
+    def test_enum_sibling_gets_first_member(self):
+        seen = []
+
+        def f(mode: _Mode, items: list):
+            seen.append(mode)
+            return len(items)
+
+        adapter = self._first_ok_adapter(f)
+        adapter([0, 1, 2])
+        assert seen[-1] is _Mode.A
