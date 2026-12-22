@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Coverage: adapter search resolves annotations via `get_type_hints`
+  (dataclass/enum siblings construct instead of `0`-fills), ranks
+  path/file-named params last as scale targets, and gives unannotated
+  `node`/`tree` params an AST shape candidate (#11).
+
 ## 0.2.1 — 2026-12-22
 
 - Advisory `double_scan` detector (#5): flags functions that fully
