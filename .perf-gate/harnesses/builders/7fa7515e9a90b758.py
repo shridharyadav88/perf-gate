@@ -1,5 +1,5 @@
 def build_input(n):
-    original = "\n".join([f"line {i}" for i in range(n)])
+    original = "\n".join(f"line {i}" for i in range(n))
     if n > 0:
         original += "\n"
     

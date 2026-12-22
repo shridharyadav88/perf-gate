@@ -442,7 +442,7 @@
    "model": "anthropic/claude-haiku-4.5",
    "prompt_sha": "553c3f14374d551629389060b4c8b50236973bdc",
    "provenance": "llm",
-   "sha256": "18499c5d462565755f84902f58132f677ab1a0394f10f317099b7b516a51d5a8",
+   "sha256": "6f0cb60406688f6b7f528a3a3bca96ab6e188d2f4e2ce4bcbf1eadbf25dec65a",
    "signature_sha256": "2e42812ad3fa6a52191d3973ac3d6d42606f4e095e5b8f5c51eaa20dfdd48f1e",
    "validator_version": 1
   },
