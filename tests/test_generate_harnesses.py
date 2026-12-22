@@ -239,6 +239,7 @@ class TestMetaBackend:
         assert out == "hello"
         assert seen["url"] == gh.llm_harness.META_URL
         assert seen["payload"]["model"] == "muse-ember-1.1"
+        assert "max_tokens" not in seen["payload"]  # remote lanes uncapped
         assert seen["auth_ok"]
         assert gh.llm_harness.default_model("meta") == "muse-ember-1.1"
 
