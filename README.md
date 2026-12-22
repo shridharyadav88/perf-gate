@@ -41,6 +41,15 @@ and this tool will never claim otherwise.
   `double_scan` (the same text fully regex-scanned at multiple sites in
   one function — fuse only after measuring, fusion can also lose).
   Advisory only, never blocks, never auto-rewrites.
+- **Saved input harnesses** — for functions whose inputs the probe
+  search cannot synthesize (dataclass objects, AST nodes, file
+  paths), `generate_harnesses.py` builds validated input builders
+  once (mined call sites first, opt-in LLM fallback), saved under
+  `.perf-gate/harnesses/` in the target repo (hash-pinned manifest,
+  Tier-B approval + `--trust-harnesses` gate). Later scans replay
+  them at zero token cost with provenance `harness` in the inputs
+  sidecar; tampered/stale entries refuse fail-closed to the probe
+  search.
 - Deterministic lanes are stdlib only, zero tokens; the small-model input
   synthesis fallback is opt-in (`--llm-harness`)
 

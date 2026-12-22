@@ -6,6 +6,13 @@
   (dataclass/enum siblings construct instead of `0`-fills), ranks
   path/file-named params last as scale targets, and gives unannotated
   `node`/`tree` params an AST shape candidate (#11).
+- Saved AI/mined input harnesses (#12, #13): `generate_harnesses.py`
+  builds validated input builders once (mined call sites first, LLM
+  fallback budget-capped) into a committed `.perf-gate/harnesses/`
+  manifest; scans replay them offline behind a trust gate with
+  hash/signature verification, Tier-B approval, bad-fit tripwire,
+  and fit-consistency checks — lifting measurable coverage on
+  object/path-shaped params at zero recurring token cost.
 
 ## 0.2.1 — 2026-12-22
 
