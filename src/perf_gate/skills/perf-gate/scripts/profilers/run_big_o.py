@@ -136,8 +136,7 @@ def _fixed_value(param, unknown_fill) -> Any:
         return origin()
     if origin is dict:
         return {}
-    if _ann_dotted(ann) in ("pathlib.Path", "pathlib.PosixPath",
-                            "pathlib.PurePath", "Path", "PosixPath"):
+    if _ann_dotted(ann) in _PATH_ANN_NAMES:
         import pathlib
 
         return pathlib.Path("x")
@@ -176,6 +175,11 @@ def _adapt_data(data: list, annotation) -> Any:
 
 
 _SCALABLE = (list, str, bytes, tuple, set, dict, range, None)
+
+_PATH_ANN_NAMES = frozenset({
+    "pathlib.Path", "pathlib.PosixPath", "pathlib.PurePath",
+    "Path", "PosixPath",
+})
 
 # Parameter names that usually denote the size/input argument. Used ONLY to
 # rank otherwise-identical unannotated candidates (e.g. prefer scaling
