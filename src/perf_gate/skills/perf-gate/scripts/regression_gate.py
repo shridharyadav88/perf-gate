@@ -48,6 +48,14 @@ DEFAULT_MARGIN = 0.10  # same 10% as confirmation.KEEP_MARGIN
 _FLAP_FLOOR_US = 1000.0
 _FLAP_N = 1000
 
+# Drift bucketing: when at least this many hotspot advisories pile up in
+# one direction, the pattern is machine/load drift between runs (whole-
+# repo trend runs, 2026-12-21: 49 advisories all upward +10..30%), not
+# per-function regressions. The rows are preserved under
+# ``drift_advisories``; the advisories list carries one summary line.
+_DRIFT_MIN_ROWS = 20
+_DRIFT_DOMINANCE = 0.8
+
 # Preamble keys that define the measurement scope. A baseline capped at
 # 30 targets compared against an uncapped sweep diffs two different
 # measurements; the per-row UNKNOWNs alone would understate that.
@@ -201,8 +209,12 @@ def compare(baseline: list[dict], current: list[dict],
     _fit_us = _fit_time_us_at
     _flap_floor = _FLAP_FLOOR_US
     _flap_n = _FLAP_N
+    _drift_min = _DRIFT_MIN_ROWS
+    _drift_dom = _DRIFT_DOMINANCE
     failures: list[str] = []
     advisories: list[str] = []
+    drift_lines: list[str] = []
+    drift_values: list[float] = []
     improvements: list[str] = []
     unknowns: list[str] = []
     for key in sorted(set(base) | set(cur)):
@@ -261,11 +273,36 @@ def compare(baseline: list[dict], current: list[dict],
         if old_t and new_t and old_t > 0:
             drift = (new_t - old_t) / old_t
             if drift > margin:
-                advisories.append(
+                drift_values.append(drift)
+                drift_lines.append(
                     f"{label} hotspot {old_t:.1f}us -> {new_t:.1f}us "
                     f"(+{100 * drift:.0f}%, margin {100 * margin:.0f}%)")
-    return {"failures": failures, "advisories": advisories,
-            "improvements": improvements, "unknowns": unknowns}
+    summary = None
+    if len(drift_values) >= _drift_min:
+        up = [d for d in drift_values if d > 0]
+        down = [d for d in drift_values if d < 0]
+        dominant, direction = (up, "upward") if len(up) >= len(down) \
+            else (down, "downward")
+        share = len(dominant) / len(drift_values)
+        if share >= _drift_dom:
+            ordered = sorted(dominant)
+            mid = len(ordered) // 2
+            median = ordered[mid] if len(ordered) % 2 \
+                else (ordered[mid - 1] + ordered[mid]) / 2
+            summary = (
+                f"SUSPECT-DRIFT: {len(drift_values)} hotspot advisories "
+                f"are {100 * share:.0f}% {direction} "
+                f"(median {100 * median:+.0f}%) -- uniform drift across "
+                f"unrelated rows suggests machine/load drift between "
+                f"runs, not per-function regressions; per-row hotspot "
+                f"advisories suppressed (see drift_advisories)")
+    advisories.extend(drift_lines if summary is None else [summary])
+    result = {"failures": failures, "advisories": advisories,
+              "improvements": improvements, "unknowns": unknowns}
+    if summary is not None:
+        result["suspect_drift"] = summary
+        result["drift_advisories"] = drift_lines
+    return result
 
 
 def main(argv: list[str] | None = None) -> None:
