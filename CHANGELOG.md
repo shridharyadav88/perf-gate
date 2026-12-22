@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-22
 
 - Advisory `double_scan` detector (#5): flags functions that fully
   regex-scan the same text at multiple sites (count passes + sample

@@ -44,9 +44,7 @@ and this tool will never claim otherwise.
 - Deterministic lanes are stdlib only, zero tokens; the small-model input
   synthesis fallback is opt-in (`--llm-harness`)
 
-Current release: **0.2.0** — see [CHANGELOG.md](CHANGELOG.md).
-(`main` additionally carries the `double_scan` detector and the
-weekly-trend coverage fixes, PRs #5–#9, slated for the next release.)
+Current release: **0.2.1** — see [CHANGELOG.md](CHANGELOG.md).
 
 - **Empirical Big-O curve fitting** via `big-O`
 - **Line-by-line operation profiling** via `line_profiler`
