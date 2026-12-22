@@ -106,18 +106,23 @@ def _ast_sample(n: int):
     return _ast.parse(src)
 
 
-def _fixed_value(param, unknown_fill) -> Any:
+def _fixed_value(param, unknown_fill, ann=None) -> Any:
     """One plausible fixed value: default first, else annotation, else fill.
 
     *unknown_fill* (``0`` or ``"range"``) covers unannotated params without
     defaults, where no single guess is right -- callers try both variants.
+    *ann* is the caller's resolved annotation (``get_type_hints``); when
+    given it wins over the raw ``param.annotation`` string.
     """
     import inspect
 
     if param.default is not inspect.Parameter.empty:
         return param.default
-    ann = param.annotation if param.annotation is not inspect.Parameter.empty else None
+    if ann is None and param.annotation is not inspect.Parameter.empty:
+        ann = param.annotation
     if ann is not None and _is_ast_ann(ann):
+        return _ast_sample(3)
+    if ann is None and param.name.lower() in _AST_PARAM_NAMES:
         return _ast_sample(3)
     origin = _ann_origin(ann) if ann is not None else None
     if origin is str:
@@ -140,6 +145,21 @@ def _fixed_value(param, unknown_fill) -> Any:
         import pathlib
 
         return pathlib.Path("x")
+    if isinstance(ann, type) and origin not in _SCALABLE:
+        # Object-typed sibling (dataclass/enum/custom class): construct a
+        # real instance instead of 0/range, which dies on attribute
+        # access ('int' object has no attribute 'safe'). Construction
+        # failure falls through to the generic fills.
+        import enum
+
+        if issubclass(ann, enum.Enum):
+            members = list(ann)
+            if members:
+                return members[0]
+        try:
+            return ann()
+        except Exception:
+            pass
     if ann is None:
         return 0 if unknown_fill == 0 else range(100)
     return 0 if unknown_fill == 0 else range(100)
@@ -180,6 +200,18 @@ _PATH_ANN_NAMES = frozenset({
     "pathlib.Path", "pathlib.PosixPath", "pathlib.PurePath",
     "Path", "PosixPath",
 })
+
+# Param names that denote identity/location, not workload size: scaling
+# them by length produces ENAMETOOLONG / does-not-exist failures while a
+# sibling param could have scaled. They rank last among scale candidates.
+_PATH_PARAM_NAMES = frozenset({
+    "file", "filename", "filepath", "pathname", "dir", "dirname",
+    "directory",
+})
+
+# Param names that conventionally hold an AST (unannotated): give them a
+# real scaled tree as an extra shape candidate.
+_AST_PARAM_NAMES = frozenset({"node", "tree", "root", "expr", "ast_node"})
 
 # Parameter names that usually denote the size/input argument. Used ONLY to
 # rank otherwise-identical unannotated candidates (e.g. prefer scaling
@@ -226,6 +258,10 @@ def _build_adapter(func):
     except (ValueError, TypeError):
         return [(lambda data: func(list(data)), "single untyped argument")]
 
+    _path_names = _PATH_PARAM_NAMES
+    _ast_names = _AST_PARAM_NAMES
+    _AST = _ast.AST
+
     name = getattr(func, "__name__", func)
     positional = [
         p for p in sig.parameters.values()
@@ -245,7 +281,19 @@ def _build_adapter(func):
         return [(lambda data: func(*data), "*args bundle")]
 
     def _ann(p):
+        # Resolved hints first (string annotations from __future__ imports
+        # become real types, so origin/element checks see list[str] etc.);
+        # unresolvable names keep the raw annotation.
+        if p.name in _hints:
+            return _hints[p.name]
         return p.annotation if p.annotation is not inspect.Parameter.empty else None
+
+    try:
+        import typing as _typing
+
+        _hints = _typing.get_type_hints(func)
+    except Exception:
+        _hints = {}
 
     def _hint_rank(i):
         try:
@@ -269,6 +317,17 @@ def _build_adapter(func):
     scale_positions = (
         scalable_first + plain_first + nonscalable_annotated + defaulted_first
     )[:3]
+    # Identity/location params (file_path, path, ...) scale by length into
+    # ENAMETOOLONG / does-not-exist failures; rank them after every other
+    # candidate so a real size param gets probed first.
+    def _is_path_param(i):
+        nm = positional[i].name.lower()
+        return "path" in nm or nm in _path_names
+
+    scale_positions = (
+        [i for i in scale_positions if not _is_path_param(i)]
+        + [i for i in scale_positions if _is_path_param(i)]
+    )
     if not scale_positions and positional:
         scale_positions = [0]  # pragma: no cover - defensive; unreachable above
 
@@ -278,8 +337,9 @@ def _build_adapter(func):
     }
 
     def _make(idx, annotation, fill):
-        fixed = [_fixed_value(p, fill) for p in positional]
-        fixed_kw = {k: _fixed_value(p, fill) for k, p in kwonly.items()}
+        fixed = [_fixed_value(p, fill, _ann(p)) for p in positional]
+        fixed_kw = {k: _fixed_value(p, fill, _ann(p))
+                    for k, p in kwonly.items()}
 
         def adapter(data):
             call = list(fixed)
@@ -293,6 +353,8 @@ def _build_adapter(func):
     for idx in scale_positions:
         ann = _ann(positional[idx])
         shapes = [ann] if ann is not None else [list, str, int]
+        if ann is None and positional[idx].name.lower() in _ast_names:
+            shapes.append(_AST)
         for shape in shapes:
             for fill in (0, "range"):
                 candidates.append(_make(idx, shape, fill))
