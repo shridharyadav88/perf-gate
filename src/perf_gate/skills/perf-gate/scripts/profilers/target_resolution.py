@@ -262,7 +262,12 @@ def load_module_at_path(file_path: str, *, module_name: str = "_target_module"):
         if spec is None or spec.loader is None:
             raise ImportError(f"Cannot load module from '{file_path}'")
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        sys.modules[module_name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception:
+            sys.modules.pop(module_name, None)
+            raise
         # Plain load succeeded: still register the package context so
         # DEFERRED (in-function) relative/sibling imports resolve at call
         # time instead of failing with "no known parent package".
@@ -289,7 +294,12 @@ def load_module_at_path(file_path: str, *, module_name: str = "_target_module"):
                 if spec is None or spec.loader is None:
                     raise ImportError(f"Cannot load module from '{file_path}'")
                 module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
+                sys.modules[module_name] = module
+                try:
+                    spec.loader.exec_module(module)
+                except Exception:
+                    sys.modules.pop(module_name, None)
+                    raise
                 return module
             except ImportError as exc:
                 errors.append(exc)

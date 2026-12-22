@@ -165,3 +165,41 @@ class TestResolveTargetsCommit:
 def test_unknown_target_type_raises():
     with pytest.raises(TargetResolutionError, match="Unknown target-type"):
         resolve_targets("bogus")
+
+
+class TestPlainLoadRegistersModule:
+    """Regression: plain file-location load must register the module in
+    ``sys.modules`` BEFORE exec. ``dataclasses._is_type`` looks the class's
+    module up via ``sys.modules.get(cls.__module__).__dict__``; without
+    registration every @dataclass-bearing target crashed both profiler
+    lanes with "'NoneType' object has no attribute '__dict__'" (346 lane
+    errors in the 2026-12-21 weekly trend run)."""
+
+    def test_dataclass_module_loads_via_plain_path(self, tmp_path: Path):
+        path = _write(
+            tmp_path,
+            "with_dataclass.py",
+            """\
+            from dataclasses import dataclass
+
+
+            @dataclass
+            class Plan:
+                name: str
+                hits: int = 0
+
+
+            def total(plan):
+                return plan.hits + len(plan.name)
+            """,
+        )
+        mod = _tr.load_module_at_path(str(path), module_name="_test_dc_load")
+        assert mod.total(mod.Plan("abc", 4)) == 7
+
+    def test_failed_exec_leaves_no_stale_entry(self, tmp_path: Path):
+        path = _write(tmp_path, "boom.py", "raise RuntimeError('boom')\n")
+        with pytest.raises(RuntimeError, match="boom"):
+            _tr.load_module_at_path(str(path), module_name="_test_boom_load")
+        import sys
+
+        assert "_test_boom_load" not in sys.modules
