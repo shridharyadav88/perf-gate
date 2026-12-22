@@ -78,6 +78,32 @@ class TestCompare:
         assert len(result["failures"]) == 1
         assert "2 -> 5" in result["failures"][0]
 
+    def test_uniform_drift_buckets_into_summary(self):
+        # 2026-12-21 trend shape: 49 advisories all upward. At >=20
+        # rows the comparator collapses them to one SUSPECT-DRIFT line
+        # and preserves the rows under drift_advisories.
+        base = [_row(function=f"f{i}", total_hotspot_time_us="100.0")
+                for i in range(25)]
+        cur = [_row(function=f"f{i}", total_hotspot_time_us="120.0")
+               for i in range(25)]
+        result = gate_mod.compare(base, cur)
+        assert result["failures"] == []
+        assert len(result["advisories"]) == 1
+        assert result["advisories"][0].startswith("SUSPECT-DRIFT: 25")
+        assert "median +20%" in result["advisories"][0]
+        assert len(result["drift_advisories"]) == 25
+        assert result["suspect_drift"] == result["advisories"][0]
+
+    def test_small_drift_stays_per_row(self):
+        base = [_row(function=f"f{i}", total_hotspot_time_us="100.0")
+                for i in range(19)]
+        cur = [_row(function=f"f{i}", total_hotspot_time_us="120.0")
+               for i in range(19)]
+        result = gate_mod.compare(base, cur)
+        assert len(result["advisories"]) == 19
+        assert "suspect_drift" not in result
+        assert "drift_advisories" not in result
+
     def test_fit_time_parser_shapes(self):
         f = gate_mod._fit_time_us_at
         assert f("Constant: time = 0.00052 (sec)") == pytest.approx(520.0)
