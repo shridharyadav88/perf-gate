@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -101,6 +102,104 @@ def _scaled_expr(value_src: str, value) -> str:
     if isinstance(value, int) and not isinstance(value, bool):
         return "n"
     return value_src
+
+
+def _caller_assignments(tree, lineno: int) -> dict:
+    """Simple `name = expr` assignments visible at *lineno* (last wins)."""
+    _ast = ast
+    scopes = [n for n in _ast.walk(tree)
+              if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))
+              and n.lineno <= lineno <= (n.end_lineno or n.lineno)]
+    scopes.sort(key=lambda n: n.lineno)
+    scope = scopes[-1] if scopes else None
+    assigns: dict[str, object] = {}
+    ordered = []
+
+    def _collect_from(node):
+        for sub in _ast.walk(node):
+            if isinstance(sub, (_ast.Assign, _ast.AnnAssign)) \
+                    and sub.lineno < lineno:
+                ordered.append(sub)
+
+    _collect_from(tree)
+    if scope is not None:
+        _collect_from(scope)
+    ordered.sort(key=lambda s: s.lineno)
+    _apply_assigns(ordered, assigns, _ast)
+    return assigns
+
+
+def _apply_one(stmt, assigns: dict, _ast) -> None:
+    targets = stmt.targets if isinstance(stmt, _ast.Assign) else [stmt.target]
+    for tgt in targets:
+        if isinstance(tgt, _ast.Name) and getattr(stmt, "value", None) is not None:
+            assigns[tgt.id] = stmt.value
+
+
+def _apply_assigns(ordered: list, assigns: dict, _ast) -> None:
+    _one = _apply_one
+    for stmt in ordered:
+        _one(stmt, assigns, _ast)
+
+
+def _resolve_expr(expr, assigns: dict, depth: int = 0):
+    """Substitute caller-local names with their assigned expressions."""
+    _ast = ast
+    if depth > 3:
+        return expr
+    if isinstance(expr, _ast.Name) and expr.id in assigns:
+        return _resolve_expr(assigns[expr.id], assigns, depth + 1)
+    if isinstance(expr, _ast.Call):
+        expr = _ast.Call(
+            func=_resolve_expr(expr.func, assigns, depth + 1),
+            args=[_resolve_expr(a, assigns, depth + 1) for a in expr.args],
+            keywords=[_ast.keyword(arg=kw.arg,
+                                   value=_resolve_expr(kw.value, assigns,
+                                                        depth + 1))
+                      for kw in expr.keywords])
+        return _ast.copy_location(expr, expr)
+    if isinstance(expr, (_ast.List, _ast.Tuple, _ast.Set)):
+        rebuilt = type(expr)(elts=[_resolve_expr(e, assigns, depth + 1)
+                                   for e in expr.elts], ctx=_ast.Load())
+        return _ast.copy_location(rebuilt, expr)
+    if isinstance(expr, _ast.Dict):
+        rebuilt = _ast.Dict(
+            keys=[_resolve_expr(k, assigns, depth + 1) if k else None
+                  for k in expr.keys],
+            values=[_resolve_expr(v, assigns, depth + 1)
+                    for v in expr.values])
+        return _ast.copy_location(rebuilt, expr)
+    return expr
+
+
+def resolved_site_args(site_file: str, site_lineno: int,
+                       arg_sources: list[str]) -> list[str]:
+    """Arg sources with caller-local names substituted by assignments.
+
+    Real call sites pass variables (`_filter_plan(tier, plan, fn)`),
+    not literals — substitution turns `plan` back into its
+    construction (`Plan(safe=[...])`) when the caller assigned it
+    locally. Unresolvable names pass through (conversion then fails
+    safe to the LLM lane).
+    """
+    try:
+        tree = ast.parse(Path(site_file).read_text())
+    except Exception:
+        return arg_sources
+    assigns = _caller_assignments(tree, site_lineno)
+    if not assigns:
+        return arg_sources
+    out = []
+    _parse = ast.parse
+    _unparse = ast.unparse
+    _resolve = _resolve_expr
+    for src in arg_sources:
+        try:
+            expr = _parse(src, mode="eval").body
+            out.append(_unparse(_resolve(expr, assigns)))
+        except Exception:
+            out.append(src)
+    return out
 
 
 def _tierA_from_site(site_args: list[str]) -> str | None:
@@ -392,24 +491,35 @@ def _probe_errors(target_func) -> str:
 
 def _llm_tierA(file_path: str, func_name: str, target_func, backend: str,
                model, timeout: float) -> dict:
-    """propose_and_validate with one error-feedback retry."""
+    """propose_and_validate with error-feedback + backend retries."""
     _lh = llm_harness
     _propose = _lh.propose_and_validate
     _Needs = _lh.LlmNeedsResource
     _PropErr = _lh.LlmProposalError
+    _Backend = _lh.LlmBackendUnreachable
+    _sleep = time.sleep
     feedback = _probe_errors(target_func)
     last_exc = None
-    for _attempt in range(2):
+    proposal_retried = False
+    backend_retries = 0
+    while True:
         try:
             return _propose(file_path, func_name, feedback, backend=backend,
                             model=model, timeout=timeout, cache={},
                             cache_path=None)
         except _Needs:
             raise
+        except _Backend as exc:
+            backend_retries += 1
+            if backend_retries > 3:
+                raise
+            _sleep(2.0 * backend_retries)
         except _PropErr as exc:
+            if proposal_retried:
+                raise
+            proposal_retried = True
             last_exc = exc
             feedback = f"{feedback}; previous proposal rejected: {exc}"
-    raise last_exc
 
 
 def _collect_examples(path, wanted: set, classes: dict, _parse, _unparse,
@@ -467,6 +577,89 @@ def _evidence_block(evidence: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _mine_convert(sites, shape: str, param_names: list[str], module,
+                  target_func):
+    """First mined site that converts + passes smoke -> (payload, kind)."""
+    _tA = _tierA_from_site
+    _tB = _tierB_from_site
+    _smokeA = _generation_smoke_tierA
+    _smokeB = _generation_smoke_tierB
+    _dumps = json.dumps
+    _tierb_shapes = _TIERB_SHAPES
+    _resolve_args = resolved_site_args
+    for site in sites:
+        site_args = _resolve_args(site.file, site.lineno, site.args)
+        code = _tA(site_args)
+        if code is not None:
+            try:
+                _smokeA(code, module, target_func)
+                return code.encode(), "tierA"
+            except Exception:
+                pass
+        if shape in _tierb_shapes:
+            try:
+                spec = _tB(site_args, param_names, shape, module)
+                if spec is None:
+                    continue
+                _smokeB(spec, module, target_func)
+                return _dumps(spec).encode(), "tierB"
+            except Exception:
+                continue
+    return None, ""
+
+
+def _call_with_backend_retry(_gen_text, _Backend, _sleep, backend,
+                             resolved_model, prompt, timeout,
+                             max_tokens) -> str:
+    retries = 0
+    while True:
+        try:
+            return _gen_text(backend, resolved_model, prompt, timeout,
+                             max_tokens)
+        except _Backend:
+            retries += 1
+            if retries > 3:
+                raise
+            _sleep(2.0 * retries)
+
+
+def _llm_tierB(repo: str, file_path: str, func_name: str, module,
+               target_func, backend: str, resolved_model: str,
+               timeout: float) -> tuple[bytes, str]:
+    """LLM Tier-B spec generation with one smoke-feedback retry."""
+    _lh = llm_harness
+    _extract = _extract_json
+    _smokeB = _generation_smoke_tierB
+    func_src, sig_desc = _lh.extract_function_source(file_path, func_name)
+    evidence = _evidence_block(_constructor_evidence(repo, module))
+    prompt = (f"Function:\n{func_src}\nSignature: {sig_desc}\n"
+              + evidence + SPEC_PROMPT_HINT)
+    _Backend = _lh.LlmBackendUnreachable
+    _sleep = time.sleep
+    _call = _call_with_backend_retry
+    last_err = None
+    spec = None
+    for _attempt in range(2):
+        text = _call(_lh.generate_text, _Backend, _sleep, backend,
+                     resolved_model, prompt, timeout,
+                     _lh.DEFAULT_MAX_TOKENS)
+        spec = _extract(text)
+        if spec is None:
+            last_err = ValueError("no spec JSON in model reply")
+            prompt += "\nPrevious reply had no valid JSON spec."
+            continue
+        try:
+            _smokeB(spec, module, target_func)
+            break
+        except Exception as exc:
+            last_err = exc
+            prompt += f"\nPrevious spec rejected: {exc}"
+    else:
+        raise last_err if last_err else ValueError("spec failed")
+    return json.dumps(spec).encode(), hashlib.sha256(
+        prompt.encode()).hexdigest()
+
+
 def generate_for_target(repo: str, file_path: str, func_name: str,
                         harness_dir: Path, backend: str, model,
                         timeout: float, approve: bool, budget: dict,
@@ -502,74 +695,27 @@ def generate_for_target(repo: str, file_path: str, func_name: str,
     provenance = ""
     model_used = ""
     prompt_sha = ""
-    # 1) Mined conversion. Tier-A (all-literal sites) is always tried
-    # first -- the generation smoke executes the real target, so a
-    # shape mismatch simply falls through to Tier-B conversion.
-    _tA = _tierA_from_site
-    _tB = _tierB_from_site
-    _smokeA = _generation_smoke_tierA
-    _smokeB = _generation_smoke_tierB
-    _dumps = json.dumps
-    _tierb_shapes = _TIERB_SHAPES
-    for site in sites:
-        code = _tA(site.args)
-        if code is not None:
-            try:
-                _smokeA(code, module, target_func)
-                payload = code.encode()
-                kind, provenance = "tierA", "mined"
-                break
-            except Exception:
-                pass
-        if shape in _tierb_shapes:
-            try:
-                spec = _tB(site.args, param_names, shape, module)
-                if spec is None:
-                    continue
-                _smokeB(spec, module, target_func)
-                payload = _dumps(spec).encode()
-                kind, provenance = "tierB", "mined"
-                break
-            except Exception:
-                continue
+    # 1) Mined conversion. Tier-A conversion is always tried first --
+    # the generation smoke executes the real target, so a shape
+    # mismatch simply falls through to Tier-B conversion.
+    _mine = _mine_convert
+    _mined_payload, _mined_kind = _mine(sites, shape, param_names, module,
+                                        target_func)
+    if _mined_payload is not None:
+        payload, kind, provenance = _mined_payload, _mined_kind, "mined"
     # 2) LLM fallback (budget-gated).
     if payload is None and budget.get("remaining", 0) > 0:
         budget["remaining"] -= 1
         resolved_model = _resolve_model(backend, model)
-        _lh = llm_harness
-        _extract = _extract_json
-        _smokeB2 = _generation_smoke_tierB
-        _gen_text = _lh.generate_text
+        _tierb_shapes = _TIERB_SHAPES
+        _llmB = _llm_tierB
         try:
             if shape in _tierb_shapes:
-                func_src, sig_desc = llm_harness.extract_function_source(
-                    file_path, func_name)
-                evidence = _evidence_block(
-                    _constructor_evidence(repo, module))
-                prompt = (f"Function:\n{func_src}\nSignature: {sig_desc}\n"
-                          + evidence + SPEC_PROMPT_HINT)
-                last_err = None
-                for _attempt in range(2):
-                    text = _gen_text(
-                        backend, resolved_model, prompt, timeout,
-                        _lh.DEFAULT_MAX_TOKENS)
-                    spec = _extract(text)
-                    if spec is None:
-                        last_err = ValueError("no spec JSON in model reply")
-                        prompt += "\nPrevious reply had no valid JSON spec."
-                        continue
-                    try:
-                        _smokeB2(spec, module, target_func)
-                        break
-                    except Exception as exc:
-                        last_err = exc
-                        prompt += f"\nPrevious spec rejected: {exc}"
-                else:
-                    raise last_err if last_err else ValueError("spec failed")
-                payload = json.dumps(spec).encode()
+                payload, prompt_sha = _llmB(
+                    repo, file_path, func_name, module, target_func,
+                    backend, resolved_model, timeout)
                 kind, provenance = "tierB", "llm"
                 model_used = resolved_model
-                prompt_sha = hashlib.sha256(prompt.encode()).hexdigest()
             else:
                 outcome = _llm_tierA(file_path, func_name, target_func,
                                      backend, resolved_model, timeout)

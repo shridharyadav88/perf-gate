@@ -170,6 +170,59 @@ class TestRefusalDisable:
         assert rec["status"] == "skipped: disabled-after-refusals"
 
 
+class TestVariableSiteMining:
+    def test_variable_assignment_converts_tierA(self, tmp_path):
+        repo = _repo(tmp_path)
+        mod = repo / "mod.py"
+        mod.write_text(MOD_SRC + "\n\ndef total_items_var(items):\n    return sum(items)\n")
+        (repo / "caller.py").write_text(textwrap.dedent('''\
+            from mod import total_items_var
+
+
+            def demo():
+                items = [4, 5]
+                total_items_var(items)
+            '''))
+        rec, hdir = _gen(repo, "total_items_var")
+        assert rec["status"] == "generated", rec
+        assert rec["kind"] == "tierA" and rec["provenance"] == "mined"
+
+    def test_variable_constructor_converts_tierB(self, tmp_path):
+        repo = _repo(tmp_path)
+        (repo / "caller.py").write_text(textwrap.dedent('''\
+            from mod import Plan, total_plan
+
+
+            def demo():
+                plan = Plan(safe=[1, 2, 3])
+                total_plan(plan)
+            '''))
+        rec, hdir = _gen(repo, "total_plan", approve=True)
+        assert rec["status"] == "generated", rec
+        assert rec["kind"] == "tierB" and rec["provenance"] == "mined"
+
+    def test_backend_unreachable_retried(self, tmp_path, monkeypatch):
+        repo = _repo(tmp_path)
+        mod = repo / "mod.py"
+        mod.write_text(MOD_SRC + "\n\ndef lonely2(items: list):\n    return sum(items)\n")
+        calls = {"n": 0}
+
+        def _flaky(*a, **kw):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise gh_llm.LlmBackendUnreachable("transient 404")
+            return {"code": "def build_input(n):\n    return (([1] * n,), {})\n",
+                    "model": "m", "prompt_sha": "x"}
+
+        import sys as _sys
+        gh_llm = _sys.modules[gh.llm_harness.__name__]
+        monkeypatch.setattr(gh_llm, "propose_and_validate", _flaky)
+        monkeypatch.setattr(gh.time, "sleep", lambda _s: None)
+        rec, hdir = _gen(repo, "lonely2")
+        assert rec["status"] == "generated", rec
+        assert calls["n"] == 2
+
+
 class TestEndToEndReplay:
     def test_generated_harness_measures_offline(self, tmp_path):
         repo = _repo(tmp_path)
