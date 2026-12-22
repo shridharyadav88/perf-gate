@@ -167,29 +167,18 @@ def generate_text(backend: str, model: str, prompt: str, timeout: float,
             need = "meta backend needs META_API_KEY or MODEL_API_KEY in the environment"
         if not key:
             raise LlmBackendUnreachable(need)
-        if backend == "meta":
-            # Reasoning models spend completion budget on reasoning
-            # before emitting content (85 tokens for a trivial "OK",
-            # >2048 on real spec prompts: finish=length, content
-            # None). Start at 8192 and double once on empty.
-            max_tokens = max(max_tokens, 8192)
+        # No max_tokens cap on remote backends: token budgets are a
+        # local-model guardrail. Reasoning models also spend
+        # completion budget before content, so caps truncate specs.
         payload = {"model": model or (DEFAULT_OPENROUTER_MODEL if backend == "openrouter" else DEFAULT_META_MODEL),
                    "messages": [{"role": "user", "content": prompt}],
-                   "temperature": 0.0, "max_tokens": max_tokens}
+                   "temperature": 0.0}
         body = _post_json(url, payload, timeout,
                           headers={"Authorization": f"Bearer {key}"})
         try:
             text = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            text = None
-        if backend == "meta" and not (isinstance(text, str) and text.strip()):
-            payload["max_tokens"] = max_tokens * 2
-            body = _post_json(url, payload, timeout,
-                              headers={"Authorization": f"Bearer {key}"})
-            try:
-                text = body["choices"][0]["message"]["content"]
-            except (KeyError, IndexError, TypeError) as exc:
-                raise LlmProposalError(f"{backend} returned an unexpected shape: {exc}") from exc
+            raise LlmProposalError(f"{backend} returned an unexpected shape: {exc}") from exc
     elif backend == "ollama":
         payload = {"model": model or DEFAULT_OLLAMA_MODEL, "prompt": prompt,
                    "stream": False,
